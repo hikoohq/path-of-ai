@@ -1,0 +1,41 @@
+{
+  "manifestVersion": 1,
+  "protocolMajor": 1,
+  "id": "hikoo.path-of-ai",
+  "name": "命途 · Path of AI",
+  "version": "0.3.43",
+  "kind": "composite",
+  "description": "Manage open identities without copying native login or browser data.",
+  "privileges": [
+    "identity-auth",
+    "harness",
+    "avatar"
+  ],
+  "capabilities": [
+    {
+      "name": "identities",
+      "version": 1,
+      "methods": [
+        "identities.list",
+        "identities.get",
+        "identities.save",
+        "identities.userTags.set",
+        "market.identities.export",
+        "market.identities.apply",
+        "identities.copy",
+        "identities.remove"
+      ]
+    }
+  ],
+  "entry": {
+    "module": "./dist/index.js"
+  },
+  "ui": {
+    "entry": "ui/index.html",
+    "title": "命途 · Path of AI",
+    "modes": [
+      "embedded",
+      "standalone"
+    ]
+  }
+}
