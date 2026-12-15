@@ -16,6 +16,7 @@ import {
   Field,
   LockedPreviewGrid,
   MarketCategoryList,
+  ModelEffortCascader,
   Notice,
   PaperSegmented,
   PropList,
@@ -25,9 +26,13 @@ import {
   Select,
   StatusBadge,
   UserTagEditor,
+  cmodelTr,
   harnessAccountStateMeta,
   projectQuotaForDisplay,
+  resolveDerivedInheritedBaseDefaults,
+  resolvePreferredGatewayDefaultModel,
   useHostSurface,
+  useModelAndEffortData,
   useUiLocale,
   type AvatarBadgeStatus,
   type HarnessDetailSubTab,
@@ -182,6 +187,33 @@ export const IdentityEditor = memo(function IdentityEditor({
   const selectedAccount = draft.accountId.trim()
     ? harnessAccounts.accountsById.get(draft.accountId.trim())
     : undefined;
+  const selectedGateway = draft.gateway.trim()
+    ? catalog.gateways.find((gw) => gw.id === draft.gateway.trim())
+    : undefined;
+  const matchedCapability = matchedHarness
+    ? catalog.adapterCapabilities?.[matchedHarness.targetId]
+    : undefined;
+  const modelEffort = useModelAndEffortData({
+    supplyMode: effectiveMode,
+    harnessId: draft.harness,
+    accountId: draft.accountId,
+    gateway: selectedGateway,
+    capabilities: matchedCapability,
+    readOnly: locked,
+  });
+  const gatewayDefaultModel =
+    effectiveMode === "gateway"
+      ? resolvePreferredGatewayDefaultModel(selectedGateway, matchedCapability?.supportedModelProtocols)
+      : undefined;
+  const harnessDefaults = matchedHarness as
+    | (typeof matchedHarness & { defaultModel?: string; defaultReasoningEffort?: string })
+    | undefined;
+  const { inheritedBaseModel, inheritedBaseEffort } = resolveDerivedInheritedBaseDefaults({
+    supplyMode: effectiveMode,
+    harnessDefaultModel: harnessDefaults?.defaultModel,
+    harnessDefaultEffort: harnessDefaults?.defaultReasoningEffort,
+  });
+  const effectiveModel = draft.model.trim() || gatewayDefaultModel || inheritedBaseModel || "";
   const activeHarnessId = selected?.ref.harness ?? draft.harness;
   const rawActiveQuota =
     effectiveMode === "account"
@@ -499,30 +531,42 @@ export const IdentityEditor = memo(function IdentityEditor({
           </div>
         </Field>
 
-        <div className="sp-form-row">
-          <Field label={pt("path.field.model")} htmlFor={`${idPrefix}-model`}>
-            <input
-              id={`${idPrefix}-model`}
-              className="sp-input sp-input--mono"
-              name="model"
-              value={draft.model}
-              readOnly={locked}
-              placeholder={pt("path.field.modelPlaceholder")}
-              onChange={(event) => onDraftChange((prev) => ({ ...prev, model: event.target.value }))}
-            />
-          </Field>
-          <Field label={pt("path.field.effort")} htmlFor={`${idPrefix}-effort`}>
-            <input
-              id={`${idPrefix}-effort`}
-              className="sp-input sp-input--mono"
-              name="reasoningEffort"
-              value={draft.reasoningEffort}
-              readOnly={locked}
-              placeholder="low / medium / high"
-              onChange={(event) => onDraftChange((prev) => ({ ...prev, reasoningEffort: event.target.value }))}
-            />
-          </Field>
-        </div>
+        <ModelEffortCascader
+          idPrefix={`${idPrefix}-me`}
+          modelLabel={pt("path.field.model")}
+          effortLabel={pt("path.field.effort")}
+          modelValue={draft.model}
+          onModelChange={(model) => onDraftChange((prev) => ({ ...prev, model }))}
+          modelPlaceholder={
+            effectiveMode === "gateway"
+              ? gatewayDefaultModel
+                ? cmodelTr("shared.cmodel.inheritGatewayModel", "留空跟随网关默认（{value}）", {
+                    value: gatewayDefaultModel,
+                  })
+                : cmodelTr("shared.cmodel.inheritGatewayAuto", "留空跟随网关默认模型")
+              : inheritedBaseModel
+                ? cmodelTr("shared.cmodel.inheritBaseModel", "留空继承基类默认（{value}）", {
+                    value: inheritedBaseModel,
+                  })
+                : pt("path.field.modelPlaceholder")
+          }
+          effortValue={draft.reasoningEffort}
+          onEffortChange={(reasoningEffort) => onDraftChange((prev) => ({ ...prev, reasoningEffort }))}
+          effortInheritLabel={
+            inheritedBaseEffort
+              ? cmodelTr("shared.cmodel.inheritBaseEffort", "留空继承基类默认（{value}）", {
+                  value: inheritedBaseEffort,
+                })
+              : undefined
+          }
+          candidates={modelEffort.candidates}
+          discovered={modelEffort.discovered}
+          capabilities={matchedCapability}
+          defaultModelHint={effectiveMode === "gateway" ? gatewayDefaultModel : inheritedBaseModel}
+          effectiveModel={effectiveModel}
+          loading={modelEffort.loading}
+          readOnly={locked}
+        />
 
         <div className="path-supply-box">
           <Field label={pt("path.field.supplyMode")} htmlFor={`${idPrefix}-supply-native`}>
