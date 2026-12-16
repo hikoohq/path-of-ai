@@ -1,5 +1,5 @@
-import { IDENTITY_PERMISSION_MODES, registerErrorRefs, type PluginModule } from '@hikoo-core/ai-law-contracts';
-import { resolveHikooHome } from '@hikoo-core/ai-scroll-spec';
+import { IDENTITY_PERMISSION_MODES, MARKET_CAPABILITY, registerErrorRefs, type PluginModule } from '@hikoo-core/ai-law-contracts';
+import { GATEWAY_PROTOCOL_ORDER, resolveHikooHome } from '@hikoo-core/ai-scroll-spec';
 import { nonEmptyStringSchema, hikooIdSchema, z } from '@hikoo-core/ai-tide-core';
 import { definePlugin, rpcMethod } from '@hikoo-core/ai-tide-core/plugin';
 import { PLUGIN_MANIFEST } from './contract.js';
@@ -16,6 +16,11 @@ const marketApply = marketId.extend({
     harness: hikooIdSchema, gateway: hikooIdSchema.optional(), accountId: hikooIdSchema.optional(),
     accountPool: z.boolean().optional(),
     permissionMode: z.enum(IDENTITY_PERMISSION_MODES).optional(),
+  }).optional(),
+  marketRecommendations: z.strictObject({
+    harness: hikooIdSchema.optional(), model: nonEmptyStringSchema.optional(), reasoningEffort: nonEmptyStringSchema.optional(),
+    gateway: hikooIdSchema.optional(), gatewayProtocol: z.enum(GATEWAY_PROTOCOL_ORDER).optional(),
+    permissionMode: z.enum(IDENTITY_PERMISSION_MODES).exclude(['inherit']).optional(),
   }).optional(),
 });
 
@@ -64,7 +69,8 @@ export const aiPathPlugin: PluginModule = definePlugin(PLUGIN_MANIFEST, (context
   const home = resolveHikooHome(context.homeDir);
   const core = <T = unknown>(method: string, params: Record<string, unknown>) =>
     context.host.callCapability<T>('hikoo.core', method, params, { pluginId: 'vortex.core' });
-  const service = new Identities(home, core);
+  const service = new Identities(home, core, localId =>
+    context.host.callCapability(MARKET_CAPABILITY, 'market.adopted.forget', { type: 'identity_template', localId }));
 
   return {
     methods: kit.rpc({
@@ -108,8 +114,8 @@ export const aiPathPlugin: PluginModule = definePlugin(PLUGIN_MANIFEST, (context
       }),
       'identities.remove': rpcMethod({
         access: 'ownUi',
-        serialize: true,
         input: removeSchema,
+        // Core serializes deletion. Market installs may call back into Path while receipt cleanup waits for Market.
         handler: (params) => service.remove(params),
       }),
     }),

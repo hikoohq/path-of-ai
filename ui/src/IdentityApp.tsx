@@ -5,6 +5,7 @@ import {
   type ShellFocusPayload,
 } from "@hikoo-core/ai-law-contracts";
 import {
+  Button,
   MarketPanel,
   GuideTriggerButton,
   IdentityWorkbench,
@@ -77,6 +78,13 @@ function IdentityAppInner() {
 
   const focusSeqRef = useRef(0);
   const catalogSeqRef = useRef(0);
+  const catalogRef = useRef<IdentityCatalog>(catalog);
+  catalogRef.current = catalog;
+  const pendingFocusRef = useRef<{
+    seq: number;
+    itemId: string;
+    baseSubTab?: BaseHarnessSubTab;
+  } | null>(null);
 
   const setStatus = useCallback((text: string, isError = false) => {
     setStatusMessage(text);
@@ -88,16 +96,19 @@ function IdentityAppInner() {
     setStatusIsError(false);
   }, [locale]);
 
-  const refreshSummary = useCallback(async () => {
-    if (!bridge) return;
+  const refreshSummary = useCallback(async (): Promise<IdentityCatalog | null> => {
+    if (!bridge) return null;
     const seq = ++catalogSeqRef.current;
     try {
       const next = await bridge.invoke<IdentityCatalog>("core.identities.catalog", { includeDocument: true });
-      if (seq !== catalogSeqRef.current) return;
+      if (seq !== catalogSeqRef.current) return null;
+      catalogRef.current = next;
       setCatalog(next);
       setLastSync(new Date());
+      return next;
     } catch {
       // Workbench displays inline error notices.
+      return null;
     }
   }, [bridge]);
 
@@ -105,12 +116,26 @@ function IdentityAppInner() {
     void refreshSummary();
   }, [refreshSummary]);
 
+  const clearPendingFocus = useCallback(() => {
+    pendingFocusRef.current = null;
+  }, []);
+
   const focusWorkbench = useCallback((ref: CoreIdentityRef, baseSubTab?: BaseHarnessSubTab) => {
+    pendingFocusRef.current = null;
     setTab("identities");
     setWorkbenchFocus({ seq: ++focusSeqRef.current, ref, ...(baseSubTab ? { baseSubTab } : {}) });
   }, []);
 
+  const openLocalIdentity = useCallback(
+    (identityId: string) => {
+      setWorkbenchRefreshKey((n) => n + 1);
+      focusWorkbench({ identity: identityId });
+    },
+    [focusWorkbench],
+  );
+
   const focusWorkbenchScan = useCallback((returnPageId?: ShellFocusPayload["returnPageId"]) => {
+    pendingFocusRef.current = null;
     setTab("identities");
     setWorkbenchFocus({
       seq: ++focusSeqRef.current,
@@ -126,47 +151,80 @@ function IdentityAppInner() {
       return;
     }
     if (focus.tab === "usage") {
+      clearPendingFocus();
       setTab("usage");
       setUsageRefreshSeq((n) => n + 1);
       return;
     }
     if (focus.tab === "market") {
+      clearPendingFocus();
       setTab("market");
       return;
     }
     if (focus.tab === "cli-workbench" && surface === "standalone") {
+      clearPendingFocus();
       setTab("cli-workbench");
       if (focus.itemId) setCliFocusTerminalId(focus.itemId);
       return;
     }
     if (focus.itemId) {
+      const targetId = focus.itemId;
       const baseSubTab = normalizeBaseSubTab(focus.tab);
-      const isHarness = catalog.harnesses.some((h) => h.id === focus.itemId);
-      const isDerived = catalog.identities.some((item) => !item.default && item.ref.identity === focus.itemId);
+      const current = catalogRef.current;
+      const isHarness = current.harnesses.some((h) => h.id === targetId);
+      const isDerived = current.identities.some((item) => !item.default && item.ref.identity === targetId);
       if (isDerived) {
-        focusWorkbench({ identity: focus.itemId });
-      } else if (isHarness || baseSubTab) {
-        focusWorkbench({ harness: focus.itemId }, baseSubTab);
+        openLocalIdentity(targetId);
+        return;
       }
+      if (isHarness || baseSubTab) {
+        focusWorkbench({ harness: targetId }, baseSubTab);
+        return;
+      }
+      // Target not yet in parent catalog (initial load in progress or newly downloaded identity):
+      // switch to identities, refresh once, and replay only the latest focus request.
+      const reqSeq = ++focusSeqRef.current;
+      pendingFocusRef.current = { seq: reqSeq, itemId: targetId, baseSubTab };
+      setTab("identities");
+      setWorkbenchRefreshKey((n) => n + 1);
+      void refreshSummary().then((fresh) => {
+        if (pendingFocusRef.current?.seq !== reqSeq) return;
+        pendingFocusRef.current = null;
+        const latest = fresh ?? catalogRef.current;
+        if (latest.identities.some((item) => !item.default && item.ref.identity === targetId)) {
+          openLocalIdentity(targetId);
+        } else if (latest.harnesses.some((h) => h.id === targetId)) {
+          focusWorkbench({ harness: targetId }, baseSubTab);
+        } else {
+          const msg = pt("path.focus.notFound", { id: targetId });
+          setStatus(msg, true);
+          toast.push({ tone: "warn", text: msg });
+        }
+      });
     }
   });
 
   const counts = useMemo(() => {
     let custom = 0;
     let defaults = 0;
+    let pendingSetup = 0;
     let issues = catalog.issues.length;
     for (const item of catalog.identities) {
       if (item.default) defaults += 1;
       else custom += 1;
-      issues += item.issues.length;
+      if (!item.default && (item.pendingSetup || item.issues.some((i) => i.code === "HARNESS_UNCONFIGURED"))) {
+        pendingSetup += 1;
+      }
+      issues += item.issues.filter((i) => i.code !== "HARNESS_UNCONFIGURED").length;
     }
-    return { custom, defaults, total: custom + defaults, issues };
+    return { custom, defaults, total: custom + defaults, pendingSetup, issues };
   }, [catalog]);
 
   const handleTabChange = useCallback(
     (nextId: string) => {
       const next = nextId as PathTabId;
       if (next === tab) return;
+      clearPendingFocus();
       setTab(next);
       setStatus("");
       if (next === "identities") {
@@ -267,6 +325,7 @@ function IdentityAppInner() {
                 })
               }
               onLaunched={handleIdentityLaunched}
+              onUserSelect={clearPendingFocus}
               onChanged={() => { void refreshSummary(); }}
             />
           </div>
@@ -300,6 +359,44 @@ function IdentityAppInner() {
             await refreshSummary();
             setWorkbenchRefreshKey((n) => n + 1);
           }}
+          onViewLocal={(target) => {
+            if (target.kind === "identity") openLocalIdentity(target.id);
+          }}
+          onUninstallLocal={
+            bridge
+              ? async (target, uninstallOptions) => {
+                  if (target.kind !== "identity") return;
+                  const res = await bridge.invoke<{ removed: true; marketForgetError?: string }>("identities.remove", {
+                    identity: target.id,
+                    removeBrowsers: Boolean(uninstallOptions?.removeBrowsers),
+                  });
+                  await refreshSummary();
+                  setWorkbenchRefreshKey((n) => n + 1);
+                  if (res?.marketForgetError) {
+                    const warnMsg = pt("path.market.uninstallPartial", {
+                      id: target.id,
+                      reason: res.marketForgetError,
+                    });
+                    setStatus(warnMsg, true);
+                    toast.push({ tone: "warn", text: warnMsg });
+                  }
+                }
+              : undefined
+          }
+          renderPostInstallActions={(pkg) =>
+            pkg.targets
+              .filter((t) => t.kind === "identity")
+              .map((t) => (
+                <Button
+                  key={`path-local-${t.id}`}
+                  size="small"
+                  variant="primary"
+                  onClick={() => openLocalIdentity(t.id)}
+                >
+                  {pt("path.market.configureLocal")}
+                </Button>
+              ))
+          }
         />
       ),
     },
@@ -417,6 +514,11 @@ function IdentityAppInner() {
               start={
                 <>
                   <span>{pt("path.status.summary", { custom: counts.custom, defaults: counts.defaults })}</span>
+                  {counts.pendingSetup > 0 && (
+                    <span className="path-status-extra">
+                      {pt("path.status.pendingSetup", { count: counts.pendingSetup })}
+                    </span>
+                  )}
                   {counts.issues > 0 && (
                     <span className="path-status-extra sp-statusbar-warn">
                       {pt("path.status.issues", { count: counts.issues })}

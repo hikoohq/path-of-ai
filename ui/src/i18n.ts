@@ -394,6 +394,16 @@ const PATH_MESSAGES = {
   "path.loginSource.accountUnset": { "zh-CN": "Hikoo 官方账号（待选择）", en: "Official Account (Unselected)" },
   "path.loginSource.native": { "zh-CN": "本机原装登录", en: "Native Harness login" },
 
+  "path.market.configureLocal": { "zh-CN": "前往命途配置引擎", en: "Configure engine in Path" },
+  "path.market.uninstallPartial": {
+    "zh-CN": "身份「{id}」已从本机删除，但市场采用记录清理失败：{reason}",
+    en: "Removed identity “{id}”, but failed to clear its Market adoption record: {reason}",
+  },
+  "path.focus.notFound": {
+    "zh-CN": "未在本机目录中找到身份「{id}」，可能已被删除或尚未安装。",
+    en: "Identity “{id}” was not found locally. It may have been removed or not installed yet.",
+  },
+  "path.status.pendingSetup": { "zh-CN": "待配置 {count} 项", en: "{count} pending setup" },
   "path.issue.HARNESS_NOT_FOUND.title": { "zh-CN": "找不到所选 Harness", en: "Harness not found" },
   "path.issue.HARNESS_NOT_FOUND.text": { "zh-CN": "身份引用的 Harness「{id}」尚未在本机登记。请先登记该 Harness 或改选其他安装。", en: "Referenced Harness “{id}” is not registered locally. Register it or choose another." },
   "path.issue.TOOL_NOT_FOUND.title": { "zh-CN": "找不到引用的工具", en: "Referenced tool not found" },

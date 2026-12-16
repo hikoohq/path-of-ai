@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import {
   conflict, failedPrecondition, invalidArgument, isVortexError, MARKET_MARKER, notFound, DETAIL_CODES,
   type AdapterCapabilitySummary, type CoreIdentityDocumentItem, type HarnessAccountsListResult,
-  type HarnessAdapterInfo, type IdentityPermissionMode, type IdentityUserTagsResult,
+  type HarnessAdapterInfo, type IdentityMarketRecommendations, type IdentityPermissionMode, type IdentityUserTagsResult,
 } from '@hikoo-core/ai-law-contracts';
 import {
   configDigest, object, parseJson, readCatalog, requireIdentityFile,
@@ -16,7 +16,8 @@ type InitialBindings = {
   harness: string; gateway?: string; accountId?: string; accountPool?: boolean; permissionMode?: IdentityPermissionMode;
 };
 
-const excludedFields = ['harness', 'gateway', 'accountId', 'accountPool', 'permissionMode', 'login'] as const;
+const bindingFields = ['harness', 'gateway', 'accountId', 'accountPool', 'permissionMode', 'login'] as const;
+const excludedFields = [...bindingFields, 'marketRecommendations'] as const;
 
 function marketDocument(document: Document) {
   const exposed = { ...document };
@@ -63,7 +64,11 @@ export async function readIdentityCatalog(home: string, kinds: Kind[]): Promise<
 }
 
 export class Identities {
-  constructor(readonly home: string, private readonly core: IdentityCoreCall) {}
+  constructor(
+    readonly home: string,
+    private readonly core: IdentityCoreCall,
+    private readonly forgetMarketIdentity: (localId: string) => Promise<unknown>,
+  ) {}
 
   list() {
     return this.core<IdentitiesCatalogResult>('identities.catalog', { includeDocument: true });
@@ -85,8 +90,16 @@ export class Identities {
     return this.core<PathIdentityItem>('identities.copy', params);
   }
 
-  remove(params: Document) {
-    return this.core<{ removed: true }>('identities.remove', params);
+  async remove(params: Document) {
+    const result = await this.core<{ removed: true }>('identities.remove', params);
+    if (typeof params.identity !== 'string') return result;
+    try {
+      await this.forgetMarketIdentity(params.identity);
+    } catch (error) {
+      if (isVortexError(error) && error.code === 'NOT_FOUND') return result;
+      return { ...result, marketForgetError: error instanceof Error ? error.message : String(error) };
+    }
+    return result;
   }
 
   private async marketItem(id: string) {
@@ -131,24 +144,25 @@ export class Identities {
     }
   }
 
-  async marketApply({ id, document, expectedRevision, initialBindings }: {
+  async marketApply({ id, document, expectedRevision, initialBindings, marketRecommendations }: {
     id: string; document: Document; expectedRevision: string | null;
-    initialBindings?: InitialBindings;
+    initialBindings?: InitialBindings; marketRecommendations?: IdentityMarketRecommendations;
   }) {
     const current = await this.marketItem(id);
     if (expectedRevision !== (current ? configDigest(current.document) : null)) {
       throw conflict('Identity configuration changed. Preview the market update again.');
     }
-    const next = { ...marketDocument(document), specVersion: document.specVersion ?? '1' };
-    if (!current) {
-      if (!initialBindings) throw invalidArgument('Initial identity bindings are required.');
-      await this.validateInitialBindings(initialBindings);
-    }
+    const recommendations = marketRecommendations ?? current?.document.marketRecommendations;
+    const next = { ...marketDocument(document), specVersion: document.specVersion ?? '1',
+      ...(recommendations !== undefined && { marketRecommendations: recommendations }) };
+    if (!current && initialBindings) await this.validateInitialBindings(initialBindings);
     const saved = await this.save(current ? {
-      id, document: { ...next, ...Object.fromEntries(excludedFields.map(field => [field, current.document[field]])) },
+      id, document: { ...next, ...Object.fromEntries(bindingFields.map(field => [field, current.document[field]])) },
       expectedDocument: current.document, replaceDocument: true, preservePublicLabels: true,
     } : {
-      id, document: { ...next, ...initialBindings }, create: true, preservePublicLabels: true,
+      id, document: { ...next, ...initialBindings,
+        ...(!initialBindings && document.permissionMode === 'read-only' && { permissionMode: 'read-only' }) },
+      create: true, preservePublicLabels: true,
     });
     return { revision: configDigest(saved.document) };
   }
