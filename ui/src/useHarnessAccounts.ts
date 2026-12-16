@@ -21,6 +21,7 @@ import {
   recordQuotaOverlay,
   resolveFreshQuota,
   useAutoQuotaRefresh,
+  usePaperToast,
   useUiBridge,
   useUiEvent,
 } from "@hikoo-core/ai-weaver-ui/react";
@@ -50,6 +51,7 @@ export function useHarnessAccounts(
 ): HarnessAccountsController {
   const { active = false, harnesses, adapterCapabilities } = options;
   const bridge = useUiBridge();
+  const toast = usePaperToast();
   const [accounts, setAccounts] = useState<HarnessAccountSummary[]>([]);
   const [harnessQuotas, setHarnessQuotas] = useState<UnifiedQuotaSnapshot[]>([]);
   const [loading, setLoading] = useState(false);
@@ -153,16 +155,19 @@ export function useHarnessAccounts(
         await reload();
         const feedback = formatAccountStatusRefresh(res);
         setStatus(feedback.text, feedback.isError);
+        toast.push({ tone: feedback.isError ? "warn" : "ok", text: feedback.text });
         return res;
       } catch (error) {
-        setStatus(formatAccountError(error), true);
+        const message = formatAccountError(error);
+        setStatus(message, true);
+        toast.push({ tone: "error", text: message });
         return null;
       } finally {
         checkingRef.current = null;
         setCheckingId(null);
       }
     },
-    [bridge, reload, setStatus],
+    [bridge, reload, setStatus, toast],
   );
 
   const accountsById = useMemo(() => {
