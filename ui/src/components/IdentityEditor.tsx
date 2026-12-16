@@ -552,6 +552,9 @@ export const IdentityEditor = memo(function IdentityEditor({
           }
           effortValue={draft.reasoningEffort}
           onEffortChange={(reasoningEffort) => onDraftChange((prev) => ({ ...prev, reasoningEffort }))}
+          onPairChange={(model, reasoningEffort) =>
+            onDraftChange((prev) => ({ ...prev, model, reasoningEffort }))
+          }
           effortInheritLabel={
             inheritedBaseEffort
               ? cmodelTr("shared.cmodel.inheritBaseEffort", "留空继承基类默认（{value}）", {
@@ -559,6 +562,7 @@ export const IdentityEditor = memo(function IdentityEditor({
                 })
               : undefined
           }
+          grouping={modelEffort.grouping}
           candidates={modelEffort.candidates}
           discovered={modelEffort.discovered}
           capabilities={matchedCapability}
