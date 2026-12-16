@@ -45,7 +45,7 @@ test('Path relays identity changes and validates locally selected Market account
     },
     'identities.save': p => {
       saved.set(String(p.id), p.document as Document);
-      return { ref: { identity: p.id }, document: p.document };
+      return { ref: { identity: p.id }, document: p.document, ...(p.userTags !== undefined && { userTags: p.userTags }) };
     },
     'identities.userTags.set': p => ({ ref: { identity: p.identity }, userTags: p.userTags }),
     'harnesses.list': () => ({ harnesses: [{ id: 'local', targetId: 'engine' }], adapters: [{ targetId: 'engine', capabilities: { identityLogin } }] }),
@@ -65,7 +65,10 @@ test('Path relays identity changes and validates locally selected Market account
   const call = <T = unknown>(method: string, params: Document = {}, caller: RpcCallContext = ownUi) => methods![method](params, caller) as Promise<T>;
 
   assert.deepEqual(await call('identities.get', { identity: 'eng' }), { ref: { identity: 'eng' }, document: doc });
-  assert.deepEqual(await call('identities.save', { id: 'eng', document: doc, create: false }), { ref: { identity: 'eng' }, document: doc });
+  const edit = { id: 'eng', document: { ...doc, name: 'Edited' }, create: false, userTags: ['single save'] };
+  const beforeEdit = calls.length;
+  assert.deepEqual(await call('identities.save', edit), { ref: { identity: 'eng' }, document: edit.document, userTags: edit.userTags });
+  assert.deepEqual(calls.slice(beforeEdit), [{ capability: 'hikoo.core', method: 'identities.save', params: edit }]);
   assert.deepEqual(await call('identities.userTags.set', { identity: 'eng', userTags: ['core'] }), { ref: { identity: 'eng' }, userTags: ['core'] });
   await assert.rejects(call('identities.get', { identity: 'eng', harness: 'local' }), { code: 'INVALID_ARGUMENT' });
 
