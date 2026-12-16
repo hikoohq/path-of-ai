@@ -4,7 +4,6 @@ import {
   Button,
   ConfigSectionCard,
   Notice,
-  SaveBoundaryPill,
   StatusBadge,
   useHostSurface,
   useUiBridge,
@@ -16,8 +15,10 @@ import { errorText } from "../identity-model.js";
 export interface NativeHarnessSectionProps {
   harnessId: string;
   harnessLabel: string;
-  initialNativeExtensions?: boolean;
-  initialShareNativeAssets?: boolean;
+  nativeExtensions?: boolean;
+  shareNativeAssets?: boolean;
+  disabled?: boolean;
+  onNativeOptionChange?: (field: "nativeExtensions" | "shareNativeAssets", next: boolean) => void;
   onJumpHarnessTab?: () => void;
   onChanged?: () => void;
 }
@@ -25,8 +26,10 @@ export interface NativeHarnessSectionProps {
 export function NativeHarnessSection({
   harnessId,
   harnessLabel,
-  initialNativeExtensions = true,
-  initialShareNativeAssets = true,
+  nativeExtensions: nativeExtensionsProp,
+  shareNativeAssets: shareNativeAssetsProp,
+  disabled = false,
+  onNativeOptionChange,
   onJumpHarnessTab,
   onChanged,
 }: NativeHarnessSectionProps) {
@@ -70,47 +73,13 @@ export function NativeHarnessSection({
 
   if (unavailable || !harnessId) return null;
 
-  const nativeExtensions = data?.nativeExtensions ?? initialNativeExtensions;
-  const shareNativeAssets = data?.shareNativeAssets ?? initialShareNativeAssets;
+  const nativeExtensions = nativeExtensionsProp ?? data?.nativeExtensions ?? true;
+  const shareNativeAssets = shareNativeAssetsProp ?? data?.shareNativeAssets ?? true;
   const canToggleNative = data?.isolatedProfile !== false;
   const skills = data?.skills ?? [];
   const mcps = data?.mcps ?? [];
   const plugins = data?.plugins ?? [];
   const warnings = data?.warnings ?? [];
-
-  const toggleOption = async (field: "nativeExtensions" | "shareNativeAssets", next: boolean) => {
-    if (!bridge || busyKey) return;
-    setBusyKey(field);
-    setNotice(null);
-    try {
-      const res = await bridge.invoke<Partial<HarnessNativeAssetsResult>>("harnesses.setNativeOptions", {
-        id: harnessId,
-        [field]: next,
-      });
-      if (res && typeof res === "object") {
-        setData((prev) => ({ ...(prev ?? {}), ...res, [field]: next }));
-      } else {
-        setData((prev) => ({ ...(prev ?? {}), [field]: next }));
-      }
-      setNotice({
-        tone: "ok",
-        text:
-          field === "shareNativeAssets"
-            ? next
-              ? pt("path.native.shareOn")
-              : pt("path.native.shareOff")
-            : next
-              ? pt("path.native.extOn")
-              : pt("path.native.extOff"),
-      });
-      onChanged?.();
-      void load();
-    } catch (err) {
-      setNotice({ tone: "error", text: errorText(err) });
-    } finally {
-      setBusyKey(null);
-    }
-  };
 
   const handleSync = async () => {
     if (!bridge || busyKey) return;
@@ -143,7 +112,6 @@ export function NativeHarnessSection({
       title={pt("path.native.title")}
       count={skills.length + mcps.length + plugins.length}
       subtitle={pt("path.native.sub")}
-      badge={<SaveBoundaryPill state="instant" />}
       actions={
         <>
           <Button
@@ -165,13 +133,13 @@ export function NativeHarnessSection({
       }
     >
       <div className="path-native-stack" data-harness-native={harnessId}>
-        <label className={`path-native-toggle${!canToggleNative ? " is-disabled" : ""}`}>
+        <label className={`path-native-toggle${!canToggleNative || disabled ? " is-disabled" : ""}`}>
           <input
             type="checkbox"
             data-native-toggle="nativeExtensions"
             checked={nativeExtensions}
-            disabled={!canToggleNative || Boolean(busyKey) || loading}
-            onChange={(e) => void toggleOption("nativeExtensions", e.target.checked)}
+            disabled={!canToggleNative || disabled || Boolean(busyKey) || loading || !onNativeOptionChange}
+            onChange={(e) => onNativeOptionChange?.("nativeExtensions", e.target.checked)}
           />
           <span className="path-native-toggle-copy">
             <strong>{pt("path.native.extTitle")}</strong>
@@ -181,13 +149,13 @@ export function NativeHarnessSection({
           </span>
         </label>
 
-        <label className="path-native-toggle">
+        <label className={`path-native-toggle${disabled ? " is-disabled" : ""}`}>
           <input
             type="checkbox"
             data-native-toggle="shareNativeAssets"
             checked={shareNativeAssets}
-            disabled={Boolean(busyKey) || loading}
-            onChange={(e) => void toggleOption("shareNativeAssets", e.target.checked)}
+            disabled={disabled || Boolean(busyKey) || loading || !onNativeOptionChange}
+            onChange={(e) => onNativeOptionChange?.("shareNativeAssets", e.target.checked)}
           />
           <span className="path-native-toggle-copy">
             <strong>{pt("path.native.shareTitle")}</strong>

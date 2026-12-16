@@ -7,7 +7,6 @@ import {
   isGatewayCompatibleWithProtocols,
   AvatarBadge,
   Button,
-  CardSaveBar,
   ConfigSectionCard,
   ConfigSubTabPanel,
   ConfigSubTabs,
@@ -18,10 +17,10 @@ import {
   MarketCategoryList,
   ModelEffortCascader,
   Notice,
+  PageSaveBar,
   PaperSegmented,
   PropList,
   QuotaStatusPill,
-  SaveBoundaryPill,
   SearchInput,
   Select,
   StatusBadge,
@@ -37,6 +36,7 @@ import {
   type AvatarBadgeStatus,
   type HarnessDetailSubTab,
   type LockedPreviewItem,
+  type PageSaveBarDirtySection,
   type PaperSegmentedOption,
   type SelectOptionItem,
 } from "@hikoo-core/ai-weaver-ui/react";
@@ -54,13 +54,11 @@ import {
   kindLabel,
   marketSourceLabel,
   readIdentityMarketCategories,
-  readIdentityUserTags,
   refKey,
   supportsOpenDesktop,
   type IdentityCatalog,
   type IdentityDraft,
   type IdentityItem,
-  type IdentitySection,
   type NoticeMessage,
   type SupplyMode,
 } from "../identity-model.js";
@@ -91,9 +89,10 @@ export interface IdentityEditorProps {
   dirty: boolean;
   basicDirty: boolean;
   toolsPromptDirty: boolean;
+  tagsDirty: boolean;
+  nativeDirty: boolean;
   draftChangeToken: number;
   saving: boolean;
-  savingSection: null | "create" | IdentitySection;
   terminalBusy: boolean;
   desktopBusy: boolean;
   browserBusy: boolean;
@@ -103,11 +102,9 @@ export interface IdentityEditorProps {
   inspectorRef?: RefObject<HTMLDivElement | null>;
   onBack?: () => void;
   onCancelCreate?: () => void;
-  onResetSection: (section: IdentitySection) => void;
+  onResetDraft: () => void;
   onDraftChange: (updater: (prev: IdentityDraft) => IdentityDraft) => void;
   onSave: () => void;
-  onSaveSection: (section: IdentitySection) => void;
-  onSaveUserTags: (target: IdentityItem, nextTags: string[]) => Promise<void>;
   onOpenPublish?: () => void;
   onJumpHarnessTab?: () => void;
   onJumpHarnessSlot: (harnessId: string, subTab?: HarnessDetailSubTab) => void;
@@ -120,9 +117,9 @@ export interface IdentityEditorProps {
 
 export const IdentityEditor = memo(function IdentityEditor({
   catalog, allTags, creating, createExiting = false, justCreated = false, selected, draft, dirty,
-  basicDirty, toolsPromptDirty, draftChangeToken, saving, savingSection,
+  basicDirty, toolsPromptDirty, tagsDirty, nativeDirty, draftChangeToken, saving,
   terminalBusy, desktopBusy, browserBusy, actionNotice, entranceNotice, harnessAccounts, inspectorRef, onBack, onCancelCreate,
-  onResetSection, onDraftChange, onSave, onSaveSection, onSaveUserTags, onOpenPublish, onJumpHarnessTab,
+  onResetDraft, onDraftChange, onSave, onOpenPublish, onJumpHarnessTab,
   onJumpHarnessSlot, onCopy, onRemove, onOpenTerminal, onOpenDesktop, onOpenBrowser,
 }: IdentityEditorProps) {
   const locale = useUiLocale();
@@ -378,73 +375,24 @@ export const IdentityEditor = memo(function IdentityEditor({
       ? pt("path.entrance.desktopTipDirty")
       : undefined;
 
-  const basicBadge = creating ? (
-    <SaveBoundaryPill state="pending" />
-  ) : locked ? (
-    <SaveBoundaryPill state="locked" label={pt("path.boundary.readonly")} />
-  ) : basicDirty ? (
-    <SaveBoundaryPill state="dirty" />
-  ) : (
-    <SaveBoundaryPill state="active" />
-  );
-
-  const toolsBadge = creating ? (
-    <SaveBoundaryPill state="pending" />
-  ) : locked ? (
-    <SaveBoundaryPill state="locked" label={pt("path.boundary.followNative")} />
-  ) : toolsPromptDirty ? (
-    <SaveBoundaryPill state="dirty" />
-  ) : (
-    <SaveBoundaryPill state="active" />
-  );
-
-  const createFootActions = creating ? (
-    <CardSaveBar
-      mode="create"
-      dirty={dirty}
-      saving={savingSection === "create"}
-      canSave={!avatarUploading && !supplyIncomplete}
-      saveLabel={pt("path.editor.saveCreate")}
-      cancelLabel={pt("path.editor.cancel")}
-      onCancel={onCancelCreate}
-      onSave={() => { if (!avatarUploading && !supplyIncomplete) onSave(); }}
-    />
-  ) : undefined;
-
-  const basicFootActions = !locked
-    ? creating
-      ? createFootActions
-      : (
-        <CardSaveBar
-          dirty={basicDirty}
-          saving={savingSection === "basic"}
-          canSave={!avatarUploading && !supplyIncomplete && savingSection === null}
-          changeToken={draftChangeToken}
-          onSave={() => { if (!avatarUploading && !supplyIncomplete) onSaveSection("basic"); }}
-          onReset={() => {
-            if (!avatarUploading) {
-              setAccountInlineNotice(null);
-              onResetSection("basic");
-            }
-          }}
-        />
-      )
-    : undefined;
-
-  const toolsFootActions = !locked
-    ? creating
-      ? createFootActions
-      : (
-        <CardSaveBar
-          dirty={toolsPromptDirty}
-          saving={savingSection === "toolsPrompt"}
-          canSave={savingSection === null}
-          changeToken={draftChangeToken}
-          onSave={() => onSaveSection("toolsPrompt")}
-          onReset={() => onResetSection("toolsPrompt")}
-        />
-      )
-    : undefined;
+  const dirtySections = useMemo<PageSaveBarDirtySection[]>(() => {
+    void locale;
+    if (creating) return [];
+    const sections: PageSaveBarDirtySection[] = [];
+    if (nativeDirty) {
+      sections.push({ id: "native", label: pt("path.native.title"), onJump: () => setSubTab("basic") });
+    }
+    if (basicDirty) {
+      sections.push({ id: "basic", label: pt("path.subtab.basic"), onJump: () => setSubTab("basic") });
+    }
+    if (tagsDirty) {
+      sections.push({ id: "tags", label: pt("path.sec.tags.title"), onJump: () => setSubTab("basic") });
+    }
+    if (toolsPromptDirty) {
+      sections.push({ id: "toolsPrompt", label: pt("path.subtab.toolsPrompt"), onJump: () => setSubTab("toolsPrompt") });
+    }
+    return sections;
+  }, [basicDirty, creating, locale, nativeDirty, tagsDirty, toolsPromptDirty]);
 
   const hasErrorIssue = issues.some((issue) => issue.severity === "error");
 
@@ -452,11 +400,8 @@ export const IdentityEditor = memo(function IdentityEditor({
     <ConfigSectionCard
       title={pt("path.sec.basic.title")}
       subtitle={pt("path.sec.basic.sub")}
-      badge={basicBadge}
       dirty={!locked && (creating ? dirty : basicDirty)}
       tone={creating ? "highlight" : "default"}
-      footHint={!locked ? (creating ? pt("path.sec.basic.footCreate") : pt("path.sec.basic.footEdit")) : undefined}
-      footActions={basicFootActions}
     >
       {creating && <CreateGuideBanner>{pt("path.create.guide")}</CreateGuideBanner>}
 
@@ -753,15 +698,14 @@ export const IdentityEditor = memo(function IdentityEditor({
     <ConfigSectionCard
       title={pt("path.sec.tags.title")}
       subtitle={pt("path.sec.tags.sub")}
-      badge={<SaveBoundaryPill state="instant" />}
+      dirty={tagsDirty}
     >
       <div className="sp-form">
         <UserTagEditor
           itemKey={refKey(selected.ref)}
-          userTags={readIdentityUserTags(selected)}
+          userTags={draft.draftUserTags}
           suggestions={allTags}
-          hint={pt("path.field.tagsInstantHint")}
-          onSave={(nextTags) => onSaveUserTags(selected, nextTags)}
+          onChange={(draftUserTags) => onDraftChange((prev) => ({ ...prev, draftUserTags }))}
         />
         {selected.fromMarket && (
           <MarketCategoryList
@@ -780,10 +724,7 @@ export const IdentityEditor = memo(function IdentityEditor({
       title={pt("path.sec.tools.title")}
       count={draft.tools.length}
       subtitle={pt("path.sec.tools.sub")}
-      badge={toolsBadge}
       dirty={!locked && (creating ? false : toolsPromptDirty)}
-      footHint={!locked ? pt("path.sec.tools.foot") : undefined}
-      footActions={toolsFootActions}
     >
       <div className="sp-field">
         <span className="sp-field-label">{pt("path.tools.label")}</span>
@@ -877,13 +818,6 @@ export const IdentityEditor = memo(function IdentityEditor({
     <ConfigSectionCard
       title={pt("path.sec.access.title")}
       subtitle={pt("path.sec.access.sub")}
-      badge={
-        entranceDirty ? (
-          <SaveBoundaryPill state="dirty" label={pt("path.boundary.saveFirst")} />
-        ) : (
-          <SaveBoundaryPill state="instant" label={pt("path.boundary.liveAction")} />
-        )
-      }
     >
       {!locked && effectiveMode === "account" && selectedAccount && (
         <div className="path-account-status-row">
@@ -975,7 +909,6 @@ export const IdentityEditor = memo(function IdentityEditor({
       title={pt("path.sec.issues.title")}
       count={issues.length}
       subtitle={pt("path.sec.issues.sub")}
-      badge={<SaveBoundaryPill state="locked" label={pt("path.boundary.diagnostic")} />}
       tone="danger"
     >
       <div className="path-issues-stack">
@@ -1019,54 +952,24 @@ export const IdentityEditor = memo(function IdentityEditor({
         subtitle={subtitleText}
         onBack={onBack}
         actions={
-          <>
-            {creating ? (
-              <SaveBoundaryPill state="pending" />
-            ) : (
-              dirty && <SaveBoundaryPill state="dirty" />
-            )}
-            {creating && onCancelCreate && (
-              <Button
-                size="small"
-                variant="quiet"
-                data-action="cancel-create"
-                disabled={saving}
-                onClick={onCancelCreate}
-              >
-                {pt("path.editor.cancel")}
-              </Button>
-            )}
-            {creating && !locked && (
-              <Button
-                size="small"
-                variant="primary"
-                data-action="save"
-                busy={saving}
-                disabled={avatarUploading || supplyIncomplete}
-                onClick={() => {
-                  if (!avatarUploading && !supplyIncomplete) onSave();
-                }}
-              >
-                {pt("path.editor.saveCreate")}
-              </Button>
-            )}
-            {!creating && (
+          !creating ? (
+            <>
               <Button size="small" data-action="copy" onClick={onCopy}>
                 <svg className="icon" aria-hidden="true"><use href="#i-copy" /></svg>
                 <span>{pt("path.editor.copyBtn")}</span>
               </Button>
-            )}
-            {!locked && !creating && onOpenPublish && (
-              <Button size="small" data-action="publish-identity" onClick={onOpenPublish}>
-                {pt("path.editor.publishBtn")}
-              </Button>
-            )}
-            {!locked && !creating && (
-              <Button size="small" variant="danger" data-action="remove" onClick={onRemove}>
-                {pt("path.editor.deleteBtn")}
-              </Button>
-            )}
-          </>
+              {!locked && onOpenPublish && (
+                <Button size="small" data-action="publish-identity" onClick={onOpenPublish}>
+                  {pt("path.editor.publishBtn")}
+                </Button>
+              )}
+              {!locked && (
+                <Button size="small" variant="danger" data-action="remove" onClick={onRemove}>
+                  {pt("path.editor.deleteBtn")}
+                </Button>
+              )}
+            </>
+          ) : undefined
         }
       />
 
@@ -1149,7 +1052,7 @@ export const IdentityEditor = memo(function IdentityEditor({
             value={subTab}
             onChange={setSubTab}
             items={[
-              { id: "basic", label: pt("path.subtab.basic"), dirty: basicDirty },
+              { id: "basic", label: pt("path.subtab.basic"), dirty: basicDirty || tagsDirty || nativeDirty },
               { id: "toolsPrompt", label: pt("path.subtab.toolsPrompt"), dirty: toolsPromptDirty },
               { id: "access", label: pt("path.subtab.access") },
               {
@@ -1167,8 +1070,12 @@ export const IdentityEditor = memo(function IdentityEditor({
                 <NativeHarnessSection
                   harnessId={selected?.ref.harness ?? draft.harness}
                   harnessLabel={matchedHarness ? (matchedHarness.label ?? matchedHarness.name) : (selected?.ref.harness ?? draft.harness)}
-                  initialNativeExtensions={(matchedHarness as { nativeExtensions?: boolean } | undefined)?.nativeExtensions}
-                  initialShareNativeAssets={(matchedHarness as { shareNativeAssets?: boolean } | undefined)?.shareNativeAssets}
+                  nativeExtensions={draft.nativeExtensions}
+                  shareNativeAssets={draft.shareNativeAssets}
+                  disabled={saving}
+                  onNativeOptionChange={(field, next) =>
+                    onDraftChange((prev) => ({ ...prev, [field]: next }))
+                  }
                   onJumpHarnessTab={onJumpHarnessTab}
                 />
               )}
@@ -1187,6 +1094,32 @@ export const IdentityEditor = memo(function IdentityEditor({
           </div>
         </>
       )}
+
+      <PageSaveBar
+        mode={creating ? "create" : "edit"}
+        dirty={dirty}
+        saving={saving}
+        canSave={creating || !locked ? (!avatarUploading && !supplyIncomplete) : Boolean(matchedHarness)}
+        dirtySections={dirtySections}
+        changeToken={draftChangeToken}
+        saveLabel={creating ? pt("path.editor.saveCreate") : pt("path.editor.save")}
+        resetLabel={pt("path.editor.reset")}
+        cancelLabel={pt("path.editor.cancel")}
+        onCancel={creating ? onCancelCreate : undefined}
+        onReset={
+          !creating
+            ? () => {
+                if (!avatarUploading) {
+                  setAccountInlineNotice(null);
+                  onResetDraft();
+                }
+              }
+            : undefined
+        }
+        onSave={() => {
+          if (!avatarUploading && (locked || !supplyIncomplete)) onSave();
+        }}
+      />
 
       {matchedHarness && (
         <AccountAuthDialog

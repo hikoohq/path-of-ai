@@ -77,6 +77,8 @@ export interface IdentityDraft {
   systemPrompt: string;
   draftUserTags: string[];
   tools: Selection[];
+  nativeExtensions: boolean;
+  shareNativeAssets: boolean;
 }
 
 export function readIdentityAvatar(doc?: Document): string {
@@ -295,6 +297,19 @@ export function formatLoginSource(
   return pt("path.loginSource.native");
 }
 
+export function readHarnessNativeOptions(
+  catalog: IdentityCatalog,
+  harnessId: string,
+): { nativeExtensions: boolean; shareNativeAssets: boolean } {
+  const matched = catalog.harnesses.find((h) => h.id === harnessId) as
+    | (Harness & { nativeExtensions?: boolean; shareNativeAssets?: boolean })
+    | undefined;
+  return {
+    nativeExtensions: matched?.nativeExtensions !== false,
+    shareNativeAssets: matched?.shareNativeAssets !== false,
+  };
+}
+
 export function createDraftFromIdentity(
   catalog: IdentityCatalog,
   item?: IdentityItem,
@@ -306,11 +321,13 @@ export function createDraftFromIdentity(
   const gateway = typeof doc.gateway === "string" ? doc.gateway.trim() : "";
   const accountId = item?.default ? "" : readIdentityAccountId(doc);
   const supplyMode: SupplyMode = item?.default ? "native" : resolveSupplyMode(gateway, accountId);
+  const harnessId = String(doc.harness ?? item?.ref.harness ?? "");
+  const nativeOpts = readHarnessNativeOptions(catalog, harnessId);
   return {
     id: item?.ref.identity ?? "",
     name: String(doc.name ?? ""),
     avatar: readIdentityAvatar(doc),
-    harness: String(doc.harness ?? ""),
+    harness: harnessId,
     model: String(doc.model ?? ""),
     reasoningEffort: String(doc.reasoningEffort ?? ""),
     supplyMode,
@@ -319,6 +336,8 @@ export function createDraftFromIdentity(
     systemPrompt: String(doc.systemPrompt ?? ""),
     draftUserTags: item ? readIdentityUserTags(item) : [],
     tools: Array.isArray(doc.tools) ? (structuredClone(doc.tools) as Selection[]) : [],
+    nativeExtensions: nativeOpts.nativeExtensions,
+    shareNativeAssets: nativeOpts.shareNativeAssets,
   };
 }
 
@@ -356,7 +375,17 @@ function normalizeDraftTools(tools: Selection[]): Selection[] {
   return tools.map((tool) => (tool.version ? { ...tool } : { kind: tool.kind, id: tool.id }));
 }
 
-export type IdentitySection = "basic" | "toolsPrompt";
+function normalizeUserTagList(tags: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of tags) {
+    const trimmed = raw.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}
 
 export function isIdentityBasicDirty(draft: IdentityDraft, selected?: IdentityItem): boolean {
   if (!selected || selected.default) return false;
@@ -383,6 +412,26 @@ export function isIdentityToolsPromptDirty(draft: IdentityDraft, selected?: Iden
   return isToolsDirty(draft, selected) || draft.systemPrompt !== String(selected.document.systemPrompt ?? "");
 }
 
+export function isIdentityUserTagsDirty(draft: IdentityDraft, selected?: IdentityItem): boolean {
+  const draftTags = normalizeUserTagList(draft.draftUserTags);
+  if (!selected) return draftTags.length > 0;
+  const savedTags = normalizeUserTagList(readIdentityUserTags(selected));
+  if (draftTags.length !== savedTags.length) return true;
+  return draftTags.some((tag, index) => tag !== savedTags[index]);
+}
+
+export function isIdentityNativeOptionsDirty(
+  draft: IdentityDraft,
+  selected: IdentityItem | undefined,
+  catalog: IdentityCatalog,
+): boolean {
+  if (!selected?.default) return false;
+  const harnessId = selected.ref.harness ?? draft.harness;
+  if (!harnessId || !catalog.harnesses.some((h) => h.id === harnessId)) return false;
+  const saved = readHarnessNativeOptions(catalog, harnessId);
+  return draft.nativeExtensions !== saved.nativeExtensions || draft.shareNativeAssets !== saved.shareNativeAssets;
+}
+
 function applySupplyToDocument(doc: Document, draft: IdentityDraft): void {
   delete doc.login;
   if (draft.supplyMode === "gateway") {
@@ -399,36 +448,6 @@ function applySupplyToDocument(doc: Document, draft: IdentityDraft): void {
     delete doc.gateway;
     delete doc.accountId;
   }
-}
-
-export function buildIdentitySectionDocument(
-  draft: IdentityDraft,
-  selected: IdentityItem,
-  section: IdentitySection,
-): Document {
-  const doc: Document = { ...selected.document };
-  delete doc.tags;
-  delete doc.categories;
-  delete doc.localCategories;
-  delete doc.userTags;
-  delete doc.login;
-  if (section === "basic") {
-    doc.harness = draft.harness;
-    for (const field of ["name", "model", "reasoningEffort"] as const) {
-      const value = draft[field];
-      if (value) doc[field] = value;
-      else delete doc[field];
-    }
-    const avatarVal = draft.avatar.trim();
-    if (avatarVal) doc.avatar = avatarVal;
-    else delete doc.avatar;
-    applySupplyToDocument(doc, draft);
-  } else {
-    doc.tools = normalizeDraftTools(draft.tools);
-    if (draft.systemPrompt) doc.systemPrompt = draft.systemPrompt;
-    else delete doc.systemPrompt;
-  }
-  return doc;
 }
 
 export function buildIdentityDocument(

@@ -8,19 +8,20 @@ import {
 import { pt } from "./i18n.js";
 import {
   buildIdentityDocument,
-  buildIdentitySectionDocument,
   createDraftFromIdentity,
   errorText,
   identitySupplyMode,
   isEntranceDirty,
   isIdentityBasicDirty,
+  isIdentityNativeOptionsDirty,
   isIdentityToolsPromptDirty,
+  isIdentityUserTagsDirty,
+  readHarnessNativeOptions,
   readIdentityUserTags,
   refKey,
   type IdentityCatalog,
   type IdentityDraft,
   type IdentityItem,
-  type IdentitySection,
   type NoticeMessage,
 } from "./identity-model.js";
 import { useHarnessAccounts } from "./useHarnessAccounts.js";
@@ -92,11 +93,12 @@ export function useIdentityController() {
   const [entranceNotice, setEntranceNotice] = useState<NoticeMessage | null>(null);
 
   const [refreshing, setRefreshing] = useState(false);
-  const [savingSection, setSavingSection] = useState<null | "create" | IdentitySection>(null);
-  const saving = savingSection !== null;
+  const [saving, setSaving] = useState(false);
   const basicDirty = !creating && isIdentityBasicDirty(draft, selected);
   const toolsPromptDirty = !creating && isIdentityToolsPromptDirty(draft, selected);
-  const dirty = creating ? createDirty : (basicDirty || toolsPromptDirty);
+  const tagsDirty = !creating && isIdentityUserTagsDirty(draft, selected);
+  const nativeDirty = !creating && isIdentityNativeOptionsDirty(draft, selected, catalog);
+  const dirty = creating ? createDirty : (basicDirty || toolsPromptDirty || tagsDirty || nativeDirty);
   const [terminalBusy, setTerminalBusy] = useState(false);
   const [desktopBusy, setDesktopBusy] = useState(false);
   const [browserBusy, setBrowserBusy] = useState(false);
@@ -257,33 +259,6 @@ export function useIdentityController() {
     setActionNotice(null);
   }, []);
 
-  const resetSection = useCallback((section: IdentitySection) => {
-    const current = selectedRef.current;
-    if (!current) return;
-    const fresh = createDraftFromIdentity(catalogRef.current, current);
-    setDraft((prev) =>
-      section === "basic"
-        ? {
-            ...prev,
-            name: fresh.name,
-            avatar: fresh.avatar,
-            harness: fresh.harness,
-            model: fresh.model,
-            reasoningEffort: fresh.reasoningEffort,
-            supplyMode: fresh.supplyMode,
-            accountId: fresh.accountId,
-            gateway: fresh.gateway,
-          }
-        : {
-            ...prev,
-            tools: fresh.tools,
-            systemPrompt: fresh.systemPrompt,
-          },
-    );
-    setDraftChangeToken((n) => n + 1);
-    setActionNotice(null);
-  }, []);
-
   const refreshSeqRef = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -296,18 +271,29 @@ export function useIdentityController() {
       setCatalog(next);
       setLastSync(new Date());
 
+      const prevCatalog = catalogRef.current;
       const current = selectedRef.current;
       if (current && !creatingRef.current) {
         const latest = next.identities.find((entry) => refKey(entry.ref) === refKey(current.ref));
         if (latest) {
           setSelected(latest);
-          if (JSON.stringify(latest.document) !== JSON.stringify(current.document)) {
+          const harnessId = latest.ref.harness ?? String(latest.document.harness ?? "");
+          const prevNative = readHarnessNativeOptions(prevCatalog, harnessId);
+          const nextNative = readHarnessNativeOptions(next, harnessId);
+          const serverChanged =
+            JSON.stringify(latest.document) !== JSON.stringify(current.document) ||
+            JSON.stringify(readIdentityUserTags(latest)) !== JSON.stringify(readIdentityUserTags(current)) ||
+            prevNative.nativeExtensions !== nextNative.nativeExtensions ||
+            prevNative.shareNativeAssets !== nextNative.shareNativeAssets;
+          if (serverChanged) {
             const fresh = createDraftFromIdentity(next, latest);
             baseDraftRef.current = fresh;
             setDraft((prev) => {
               const keepBasic = isIdentityBasicDirty(prev, current);
               const keepTools = isIdentityToolsPromptDirty(prev, current);
-              if (!keepBasic && !keepTools) return fresh;
+              const keepTags = isIdentityUserTagsDirty(prev, current);
+              const keepNative = isIdentityNativeOptionsDirty(prev, current, prevCatalog);
+              if (!keepBasic && !keepTools && !keepTags && !keepNative) return fresh;
               return {
                 ...fresh,
                 ...(keepBasic
@@ -323,6 +309,10 @@ export function useIdentityController() {
                     }
                   : {}),
                 ...(keepTools ? { tools: prev.tools, systemPrompt: prev.systemPrompt } : {}),
+                ...(keepTags ? { draftUserTags: prev.draftUserTags } : {}),
+                ...(keepNative
+                  ? { nativeExtensions: prev.nativeExtensions, shareNativeAssets: prev.shareNativeAssets }
+                  : {}),
               };
             });
           }
@@ -396,72 +386,109 @@ export function useIdentityController() {
     setDraftChangeToken((n) => n + 1);
   }, []);
 
-  const handleSaveSection = useCallback(async (section: IdentitySection) => {
+  const handleSave = useCallback(async (options?: { onCreated?: (saved: IdentityItem) => void }) => {
+    if (!bridge || saving) return;
+    const gen = editorGenRef.current;
+    const wasCreating = creatingRef.current;
+    const createSeq = createSeqRef.current;
     const target = selectedRef.current;
-    if (!bridge || !target || target.default || savingSection !== null) return;
-    const entityKey = refKey(target.ref);
     const submittedDraft = draftRef.current;
-    setSavingSection(section);
+    const stillActive = () =>
+      wasCreating ? createSeq === createSeqRef.current && creatingRef.current : gen === editorGenRef.current;
+    setSaving(true);
     setActionNotice(null);
     try {
-      const saved = await bridge.invoke<IdentityItem>("identities.save", {
-        id: target.ref.identity ?? submittedDraft.id.trim(),
-        document: buildIdentitySectionDocument(submittedDraft, target, section),
-        create: false,
-      });
-      if (selectedRef.current && refKey(selectedRef.current.ref) === entityKey && !creatingRef.current) {
-        selectedRef.current = saved;
-        setSelected(saved);
-        baseDraftRef.current = createDraftFromIdentity(catalogRef.current, saved);
-        setCatalog((prev) => ({
-          ...prev,
-          identities: prev.identities.map((entry) => (refKey(entry.ref) === entityKey ? saved : entry)),
-        }));
+      if (!wasCreating && target?.default) {
+        const harnessId = target.ref.harness ?? submittedDraft.harness;
+        const matchedHarness = catalogRef.current.harnesses.find((h) => h.id === harnessId) as
+          | ((typeof catalogRef.current.harnesses)[number] & {
+              defaultModel?: string;
+              defaultReasoningEffort?: string;
+            })
+          | undefined;
+        if (!matchedHarness) return;
+        const tokenKey = `user-tags:harness:${matchedHarness.id}`;
+        markSelfToken(selfTagEventsRef.current, tokenKey);
+        try {
+          await bridge.invoke("harnesses.save", {
+            id: matchedHarness.id,
+            targetId: matchedHarness.targetId,
+            entryPath: matchedHarness.entryPath,
+            ...(matchedHarness.label ? { label: matchedHarness.label } : {}),
+            ...(matchedHarness.defaultModel ? { defaultModel: matchedHarness.defaultModel } : {}),
+            ...(matchedHarness.defaultReasoningEffort
+              ? { defaultReasoningEffort: matchedHarness.defaultReasoningEffort }
+              : {}),
+            nativeExtensions: submittedDraft.nativeExtensions,
+            shareNativeAssets: submittedDraft.shareNativeAssets,
+            userTags: submittedDraft.draftUserTags,
+          });
+        } catch (err) {
+          consumeSelfToken(selfTagEventsRef.current, tokenKey);
+          throw err;
+        }
+        await refresh();
+        if (!stillActive()) return;
+        const latest = catalogRef.current.identities.find((entry) => refKey(entry.ref) === refKey(target.ref));
+        if (latest) {
+          selectedRef.current = latest;
+          setSelected(latest);
+          const fresh = createDraftFromIdentity(catalogRef.current, latest);
+          baseDraftRef.current = fresh;
+          setDraft((prev) => (prev === submittedDraft ? fresh : prev));
+        }
         setSaveGen((n) => n + 1);
         setDraftChangeToken((n) => n + 1);
         setActionNotice({ tone: "ok", text: pt("path.status.savedDoc") });
         setStatus(pt("path.status.saved"));
+        return;
       }
-      void refresh();
-    } catch (error) {
-      if (selectedRef.current && refKey(selectedRef.current.ref) === entityKey) {
-        const message = errorText(error);
-        setStatus(message, true);
-        setActionNotice({ tone: "error", text: message });
-      }
-    } finally {
-      setSavingSection(null);
-    }
-  }, [bridge, refresh, savingSection, setStatus]);
 
-  const handleSave = useCallback(async (options?: { onCreated?: (saved: IdentityItem) => void }) => {
-    if (!bridge || savingSection !== null) return;
-    const saveGen = editorGenRef.current;
-    const wasCreating = creating;
-    const createSeq = createSeqRef.current;
-    const stillActive = () =>
-      wasCreating ? createSeq === createSeqRef.current && creatingRef.current : saveGen === editorGenRef.current;
-    setSavingSection("create");
-    setActionNotice(null);
-    try {
-      const saved = await bridge.invoke<IdentityItem>("identities.save", {
-        id: draft.id.trim(),
-        document: buildIdentityDocument(draft, selectedRef.current, wasCreating ? undefined : baseDraftRef.current),
-        create: wasCreating,
-        ...(wasCreating && draft.draftUserTags.length > 0 ? { userTags: draft.draftUserTags } : {}),
-      });
+      const id = wasCreating ? submittedDraft.id.trim() : (target?.ref.identity ?? submittedDraft.id.trim());
+      const includeTags = wasCreating
+        ? submittedDraft.draftUserTags.length > 0
+        : isIdentityUserTagsDirty(submittedDraft, target);
+      const tokenKey = id ? `user-tags:identity:${id}` : "";
+      if (includeTags && tokenKey) markSelfToken(selfTagEventsRef.current, tokenKey);
+      let saved: IdentityItem;
+      try {
+        saved = await bridge.invoke<IdentityItem>("identities.save", {
+          id,
+          document: buildIdentityDocument(submittedDraft, target, wasCreating ? undefined : baseDraftRef.current),
+          create: wasCreating,
+          ...(includeTags ? { userTags: submittedDraft.draftUserTags } : {}),
+        });
+      } catch (err) {
+        if (includeTags && tokenKey) consumeSelfToken(selfTagEventsRef.current, tokenKey);
+        throw err;
+      }
       if (!stillActive()) {
         await refresh();
         if (wasCreating) setStatus(pt("path.status.created", { name: saved.name }));
         return;
       }
-      await refresh();
-      if (!stillActive()) {
-        if (wasCreating) setStatus(pt("path.status.created", { name: saved.name }));
-        return;
+      if (wasCreating) {
+        await refresh();
+        if (!stillActive()) {
+          setStatus(pt("path.status.created", { name: saved.name }));
+          return;
+        }
+        options?.onCreated?.(saved);
+        openEditor(saved);
+      } else {
+        const entityKey = refKey(saved.ref);
+        selectedRef.current = saved;
+        setSelected(saved);
+        const fresh = createDraftFromIdentity(catalogRef.current, saved);
+        baseDraftRef.current = fresh;
+        setDraft((prev) => (prev === submittedDraft ? fresh : prev));
+        setCatalog((prev) => ({
+          ...prev,
+          identities: prev.identities.map((entry) => (refKey(entry.ref) === entityKey ? saved : entry)),
+        }));
+        setDraftChangeToken((n) => n + 1);
+        void refresh();
       }
-      if (wasCreating) options?.onCreated?.(saved);
-      openEditor(saved);
       setSaveGen((n) => n + 1);
       setActionNotice({ tone: "ok", text: pt("path.status.savedDoc") });
       setStatus(pt("path.status.saved"));
@@ -471,9 +498,9 @@ export function useIdentityController() {
       setStatus(message, true);
       setActionNotice({ tone: "error", text: message });
     } finally {
-      setSavingSection(null);
+      setSaving(false);
     }
-  }, [bridge, creating, draft, openEditor, refresh, savingSection, setStatus]);
+  }, [bridge, openEditor, refresh, saving, setStatus]);
 
   const handleCopySubmit = useCallback(async (newId: string, name: string) => {
     if (!bridge || !copyTarget || copyBusy) return;
@@ -676,50 +703,22 @@ export function useIdentityController() {
     return { total: catalog.identities.length, custom, defaults, issues };
   }, [catalog.identities]);
 
-  const handleSaveUserTags = useCallback(async (target: IdentityItem, nextTags: string[]) => {
-    if (!bridge) return;
-    const key = refKey(target.ref);
-    const tokenKey = target.ref.identity ? `user-tags:identity:${target.ref.identity}` : `user-tags:harness:${target.ref.harness ?? ""}`;
-    markSelfToken(selfTagEventsRef.current, tokenKey);
-    let res: { ref: IdentityItem["ref"]; userTags: string[] };
-    try {
-      res = await bridge.invoke<{ ref: IdentityItem["ref"]; userTags: string[] }>(
-        "identities.userTags.set",
-        { ...target.ref, userTags: nextTags },
-      );
-    } catch (err) {
-      consumeSelfToken(selfTagEventsRef.current, tokenKey);
-      throw err;
-    }
-    const savedTags = res.userTags ?? nextTags;
-    refreshSeqRef.current += 1;
-    setRefreshing(false);
-    setCatalog((prev) => ({
-      ...prev,
-      identities: prev.identities.map((entry) =>
-        refKey(entry.ref) === key ? { ...entry, userTags: savedTags } : entry,
-      ),
-    }));
-    setSelected((prev) => (prev && refKey(prev.ref) === key ? { ...prev, userTags: savedTags } : prev));
-    setStatus(pt("path.status.tagsSaved"));
-  }, [bridge, setStatus]);
-
   const allTags = useMemo(
     () => [...new Set(catalog.identities.flatMap((entry) => readIdentityUserTags(entry)))].sort(),
     [catalog.identities],
   );
 
   return {
-    catalog, selected, creating, createExiting, draft, dirty, basicDirty, toolsPromptDirty, draftChangeToken,
+    catalog, selected, creating, createExiting, draft, dirty, basicDirty, toolsPromptDirty, tagsDirty, nativeDirty, draftChangeToken,
     desktopMode, setDesktopMode, mobileView, setMobileView,
     allTags, lastSync, statusMessage, statusIsError, setStatus,
-    actionNotice, entranceNotice, setActionNotice, refreshing, saving, savingSection, terminalBusy, desktopBusy, browserBusy,
+    actionNotice, entranceNotice, setActionNotice, refreshing, saving, terminalBusy, desktopBusy, browserBusy,
     copyTarget, setCopyTarget, copyBusy, copyError, setCopyError,
     removeTarget, setRemoveTarget, removeBusy, removeError, setRemoveError,
     pendingDiscard, setPendingDiscard, confirmDiscard, editorGen, saveGen, counts,
     refresh, openEditor, clearSelection, cancelCreate, withDiscardGuard,
-    resetDraftToSelected, resetSection, handleDraftChange, handleSave, handleSaveSection,
-    handleSaveUserTags, handleCopySubmit, handleRemoveSubmit, handleOpenTerminal, handleOpenDesktop, handleOpenBrowser,
+    resetDraftToSelected, handleDraftChange, handleSave,
+    handleCopySubmit, handleRemoveSubmit, handleOpenTerminal, handleOpenDesktop, handleOpenBrowser,
     runOpenTerminal, runOpenDesktop, runOpenBrowser, harnessAccounts,
   };
 }
