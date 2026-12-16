@@ -28,6 +28,7 @@ import { useHarnessAccounts } from "../useHarnessAccounts.js";
 export interface PathUsageTabProps {
   active: boolean;
   harnesses: IdentityCatalog["harnesses"];
+  adapterCapabilities?: IdentityCatalog["adapterCapabilities"];
   refreshSeq: number;
   onOpenHarnessAccounts: (harnessId: string) => void;
   onStatus: (text: string, isError?: boolean) => void;
@@ -46,19 +47,27 @@ export function PathUsageTab({ active, ...rest }: PathUsageTabProps) {
     if (active) setMounted(true);
   }, [active]);
   if (!mounted) return null;
-  return <PathUsageTabBody {...rest} />;
+  return <PathUsageTabBody active={active} {...rest} />;
 }
 
 function PathUsageTabBody({
+  active,
   harnesses,
+  adapterCapabilities,
   refreshSeq,
   onOpenHarnessAccounts,
   onStatus,
-}: Omit<PathUsageTabProps, "active">) {
+}: PathUsageTabProps) {
   useUiLocale();
   const bridge = useUiBridge();
   const surface = useHostSurface();
-  const { accounts, accountsById, harnessQuotasById, checkingId, refreshStatus } = useHarnessAccounts(onStatus);
+  const {
+    accounts,
+    accountsById,
+    harnessQuotasById,
+    refreshingQuotaId,
+    refreshAccountQuota,
+  } = useHarnessAccounts(onStatus, { active, harnesses, adapterCapabilities });
   const poolNowMs = useAccountPoolExpiryClock(accounts);
 
   const harnessByTargetId = useMemo(() => {
@@ -147,7 +156,7 @@ function PathUsageTabBody({
             const name = accountDisplayName(acc);
             const harnessId = resolveAccountHarnessId(acc);
             const engineName = targetLabel(acc.targetId);
-            const refreshing = checkingId === acc.id;
+            const refreshing = refreshingQuotaId === acc.id;
 
             return (
               <div key={acc.id} className="path-usage-quota-card" data-account-id={acc.id}>
@@ -181,8 +190,8 @@ function PathUsageTabBody({
                   snapshot={accountQuotaToDisplaySnapshot(acc, undefined, poolNowMs)}
                   showSourceBadge={false}
                   refreshing={refreshing}
-                  refreshDisabled={checkingId !== null && !refreshing}
-                  onRefresh={() => refreshStatus(acc.id, harnessId)}
+                  refreshDisabled={refreshingQuotaId !== null && !refreshing}
+                  onRefresh={() => refreshAccountQuota(acc.id)}
                 />
               </div>
             );

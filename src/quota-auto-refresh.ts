@@ -1,0 +1,52 @@
+import type {
+  AdapterCapabilitySummary,
+  HarnessAccountSummary,
+  UnifiedQuotaSnapshot,
+} from "@hikoo-core/ai-law-contracts";
+import {
+  isSnapshotAutoRefreshSkippable,
+  resolveAutoRefreshResetsAt,
+  resolveHarnessAutoRefreshTier,
+  type AutoQuotaRefreshTarget,
+} from "@hikoo-core/ai-weaver-ui/react";
+
+export function buildPathAutoQuotaTargets(input: {
+  accounts: readonly HarnessAccountSummary[];
+  harnesses?: readonly { id: string; targetId: string }[];
+  harnessQuotasById: ReadonlyMap<string, UnifiedQuotaSnapshot>;
+  adapterCapabilities?: Record<string, AdapterCapabilitySummary>;
+  refreshAccount: (accountId: string) => Promise<string | null>;
+  refreshHarness: (harnessId: string) => Promise<string | null>;
+}): AutoQuotaRefreshTarget[] {
+  const targets: AutoQuotaRefreshTarget[] = [];
+
+  for (const acc of input.accounts) {
+    if (acc.enabled === false || acc.lastAuthState === "logged-out") continue;
+    if (isSnapshotAutoRefreshSkippable(acc.quota)) continue;
+    const tier = resolveHarnessAutoRefreshTier(input.adapterCapabilities?.[acc.targetId]);
+    if (!tier) continue;
+    targets.push({
+      key: `account:${acc.id}`,
+      tier,
+      checkedAt: acc.quota?.checkedAt ?? null,
+      resetsAt: resolveAutoRefreshResetsAt(acc.quota),
+      refresh: () => input.refreshAccount(acc.id),
+    });
+  }
+
+  for (const harness of input.harnesses ?? []) {
+    const quota = input.harnessQuotasById.get(harness.id) ?? null;
+    if (isSnapshotAutoRefreshSkippable(quota)) continue;
+    const tier = resolveHarnessAutoRefreshTier(input.adapterCapabilities?.[harness.targetId]);
+    if (!tier) continue;
+    targets.push({
+      key: `harness:${harness.id}`,
+      tier,
+      checkedAt: quota?.checkedAt ?? null,
+      resetsAt: resolveAutoRefreshResetsAt(quota),
+      refresh: () => input.refreshHarness(harness.id),
+    });
+  }
+
+  return targets;
+}

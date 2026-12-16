@@ -281,6 +281,7 @@ function IdentityAppInner() {
         <PathUsageTab
           active={tab === "usage"}
           harnesses={catalog.harnesses}
+          adapterCapabilities={catalog.adapterCapabilities}
           refreshSeq={usageRefreshSeq}
           onOpenHarnessAccounts={(harnessId) => focusWorkbench({ harness: harnessId }, "accounts")}
           onStatus={setStatus}

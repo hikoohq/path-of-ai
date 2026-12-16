@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CORE_QUOTA_CHANGED_EVENT,
   HARNESS_ACCOUNTS_CHANGED_EVENT,
+  type AdapterCapabilitySummary,
   type HarnessAccountAuthStatusResult,
   type HarnessAccountsChangedEvent,
   type HarnessAccountsListResult,
   type HarnessAccountSummary,
   type QuotaChangedEvent,
+  type QuotaGetResult,
   type QuotaListResult,
   type UnifiedQuotaSnapshot,
 } from "@hikoo-core/ai-law-contracts";
@@ -14,12 +16,21 @@ import {
   createQuotaOverlayTracker,
   formatAccountError,
   formatAccountStatusRefresh,
+  isFreshValidQuotaSnapshot,
   mergeQuotaOverlayList,
   recordQuotaOverlay,
   resolveFreshQuota,
+  useAutoQuotaRefresh,
   useUiBridge,
   useUiEvent,
 } from "@hikoo-core/ai-weaver-ui/react";
+import { buildPathAutoQuotaTargets } from "../../src/quota-auto-refresh.js";
+
+export interface UseHarnessAccountsOptions {
+  active?: boolean;
+  harnesses?: readonly { id: string; targetId: string }[];
+  adapterCapabilities?: Record<string, AdapterCapabilitySummary>;
+}
 
 export interface HarnessAccountsController {
   accounts: readonly HarnessAccountSummary[];
@@ -27,21 +38,35 @@ export interface HarnessAccountsController {
   harnessQuotasById: ReadonlyMap<string, UnifiedQuotaSnapshot>;
   loading: boolean;
   checkingId: string | null;
+  refreshingQuotaId: string | null;
   reload: () => Promise<void>;
   refreshStatus: (accountId: string, harnessId?: string) => Promise<HarnessAccountAuthStatusResult | null>;
+  refreshAccountQuota: (accountId: string) => Promise<UnifiedQuotaSnapshot | null>;
 }
 
 export function useHarnessAccounts(
   setStatus: (text: string, isError?: boolean) => void,
+  options: UseHarnessAccountsOptions = {},
 ): HarnessAccountsController {
+  const { active = false, harnesses, adapterCapabilities } = options;
   const bridge = useUiBridge();
   const [accounts, setAccounts] = useState<HarnessAccountSummary[]>([]);
   const [harnessQuotas, setHarnessQuotas] = useState<UnifiedQuotaSnapshot[]>([]);
   const [loading, setLoading] = useState(false);
   const [checkingId, setCheckingId] = useState<string | null>(null);
+  const [refreshingQuotaId, setRefreshingQuotaId] = useState<string | null>(null);
   const loadSeqRef = useRef(0);
   const quotaOverlayRef = useRef(createQuotaOverlayTracker());
   const checkingRef = useRef<string | null>(null);
+  const refreshingQuotaRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const reload = useCallback(async () => {
     if (!bridge) return;
@@ -49,7 +74,7 @@ export function useHarnessAccounts(
     const quotaSinceSeq = quotaOverlayRef.current.seq;
     setLoading(true);
     try {
-      // Strictly reads cached account registry + cached harness quota store (P-1a: 0 CLI spawns, 0 polling).
+      // First-paint reads cached account registry + cached harness quota store immediately without blocking.
       const [accountsRes, quotaRes] = await Promise.allSettled([
         bridge.invoke<HarnessAccountsListResult>("harnessAccounts.list", {}),
         bridge.invoke<QuotaListResult>("quota.list", { scope: "harness" }),
@@ -154,5 +179,119 @@ export function useHarnessAccounts(
     return map;
   }, [harnessQuotas]);
 
-  return { accounts, accountsById, harnessQuotasById, loading, checkingId, reload, refreshStatus };
+  const applyAccountSnapshot = useCallback((accountId: string, snap: UnifiedQuotaSnapshot | null) => {
+    if (!mountedRef.current || !snap) return;
+    if (!recordQuotaOverlay(quotaOverlayRef.current, "account", accountId, snap)) return;
+    setAccounts((prev) => {
+      const cur = prev.find((acc) => acc.id === accountId);
+      if (!cur || (cur.quota?.checkedAt === snap.checkedAt && cur.quota?.state === snap.state)) return prev;
+      return prev.map((acc) => (acc.id === accountId ? { ...acc, quota: snap } : acc));
+    });
+  }, []);
+
+  const applyHarnessSnapshot = useCallback((harnessId: string, snap: UnifiedQuotaSnapshot | null) => {
+    if (!mountedRef.current || !snap) return;
+    if (!recordQuotaOverlay(quotaOverlayRef.current, "harness", harnessId, snap)) return;
+    setHarnessQuotas((prev) => {
+      const cur = prev.find((item) => item.scopeId === harnessId);
+      if (cur && cur.checkedAt === snap.checkedAt && cur.state === snap.state) return prev;
+      return cur
+        ? prev.map((item) => (item.scopeId === harnessId ? snap : item))
+        : [...prev, snap];
+    });
+  }, []);
+
+  const refreshAccountSilent = useCallback(
+    async (accountId: string): Promise<string | null> => {
+      if (!bridge) return null;
+      const res = await bridge.invoke<QuotaGetResult>("quota.refresh", {
+        scope: "account",
+        scopeId: accountId,
+        auto: true,
+      });
+      const snap = res?.snapshot ?? null;
+      applyAccountSnapshot(accountId, snap);
+      return snap?.checkedAt ?? null;
+    },
+    [applyAccountSnapshot, bridge],
+  );
+
+  const refreshHarnessSilent = useCallback(
+    async (harnessId: string): Promise<string | null> => {
+      if (!bridge) return null;
+      const res = await bridge.invoke<QuotaGetResult>("quota.refresh", {
+        scope: "harness",
+        scopeId: harnessId,
+        auto: true,
+      });
+      const snap = res?.snapshot ?? null;
+      applyHarnessSnapshot(harnessId, snap);
+      return snap?.checkedAt ?? null;
+    },
+    [applyHarnessSnapshot, bridge],
+  );
+
+  const autoQuotaTargets = useMemo(
+    () =>
+      bridge
+        ? buildPathAutoQuotaTargets({
+            accounts,
+            harnesses,
+            harnessQuotasById,
+            adapterCapabilities,
+            refreshAccount: refreshAccountSilent,
+            refreshHarness: refreshHarnessSilent,
+          })
+        : [],
+    [accounts, adapterCapabilities, bridge, harnessQuotasById, harnesses, refreshAccountSilent, refreshHarnessSilent],
+  );
+
+  const autoQuota = useAutoQuotaRefresh({
+    active,
+    targets: autoQuotaTargets,
+  });
+
+  const refreshAccountQuota = useCallback(
+    async (accountId: string): Promise<UnifiedQuotaSnapshot | null> => {
+      if (!bridge || refreshingQuotaRef.current) return null;
+      const prevCheckedAt = accountsById.get(accountId)?.quota?.checkedAt ?? null;
+      refreshingQuotaRef.current = accountId;
+      setRefreshingQuotaId(accountId);
+      try {
+        const res = await bridge.invoke<QuotaGetResult>("quota.refresh", {
+          scope: "account",
+          scopeId: accountId,
+        });
+        const snap = res?.snapshot ?? null;
+        if (mountedRef.current && snap && recordQuotaOverlay(quotaOverlayRef.current, "account", accountId, snap)) {
+          setAccounts((prev) => prev.map((acc) => (acc.id === accountId ? { ...acc, quota: snap } : acc)));
+        }
+        if (isFreshValidQuotaSnapshot(snap, prevCheckedAt)) {
+          autoQuota.markRefreshed(`account:${accountId}`);
+        } else if (mountedRef.current && (!snap || snap.stale || snap.errorKind)) {
+          setStatus("未取得最新额度，已保留上次缓存。", true);
+        }
+        return snap;
+      } catch (error) {
+        if (mountedRef.current) setStatus(formatAccountError(error), true);
+        throw error;
+      } finally {
+        refreshingQuotaRef.current = null;
+        if (mountedRef.current) setRefreshingQuotaId(null);
+      }
+    },
+    [accountsById, autoQuota, bridge, setStatus],
+  );
+
+  return {
+    accounts,
+    accountsById,
+    harnessQuotasById,
+    loading,
+    checkingId,
+    refreshingQuotaId,
+    reload,
+    refreshStatus,
+    refreshAccountQuota,
+  };
 }
