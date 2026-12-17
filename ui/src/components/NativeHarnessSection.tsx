@@ -39,6 +39,7 @@ export function NativeHarnessSection({
   const [data, setData] = useState<Partial<HarnessNativeAssetsResult> | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "warn" | "error" | "info"; text: string } | null>(null);
   const seqRef = useRef(0);
@@ -48,6 +49,7 @@ export function NativeHarnessSection({
     const seq = ++seqRef.current;
     setLoading(true);
     setUnavailable(false);
+    setLoadFailed(false);
     try {
       const res = await bridge.invoke<HarnessNativeAssetsResult>("harnesses.nativeAssets", { id: harnessId });
       if (seq !== seqRef.current) return;
@@ -58,6 +60,8 @@ export function NativeHarnessSection({
       if (code === "NOT_FOUND" || code === "NOT_SUPPORTED" || code === "UNSUPPORTED") {
         setUnavailable(true);
       } else {
+        setData(null);
+        setLoadFailed(true);
         setNotice({ tone: "warn", text: errorText(err) });
       }
     } finally {
@@ -68,6 +72,7 @@ export function NativeHarnessSection({
   useEffect(() => {
     setData(null);
     setNotice(null);
+    setLoadFailed(false);
     void load();
   }, [load]);
 
@@ -80,6 +85,18 @@ export function NativeHarnessSection({
   const mcps = data?.mcps ?? [];
   const plugins = data?.plugins ?? [];
   const warnings = data?.warnings ?? [];
+  const scanFailed = !loading && (loadFailed || data === null);
+  const renderEmptyStatus = (emptyKey: "path.native.noSkills" | "path.native.noMcps" | "path.native.noPlugins") => {
+    if (loading) return pt("path.native.scanning");
+    if (scanFailed) {
+      return (
+        <button type="button" className="path-native-retry" data-action="native-retry" onClick={() => void load()}>
+          {pt("path.native.loadFailed")}
+        </button>
+      );
+    }
+    return pt(emptyKey);
+  };
 
   const handleSync = async () => {
     if (!bridge || busyKey) return;
@@ -188,7 +205,7 @@ export function NativeHarnessSection({
                 ))}
               </ul>
             ) : (
-              <p className="sp-meta" style={{ margin: 0 }}>{loading ? pt("path.native.scanning") : pt("path.native.noSkills")}</p>
+              <p className="sp-meta" style={{ margin: 0 }}>{renderEmptyStatus("path.native.noSkills")}</p>
             )}
           </div>
 
@@ -207,7 +224,7 @@ export function NativeHarnessSection({
                 ))}
               </ul>
             ) : (
-              <p className="sp-meta" style={{ margin: 0 }}>{loading ? pt("path.native.scanning") : pt("path.native.noMcps")}</p>
+              <p className="sp-meta" style={{ margin: 0 }}>{renderEmptyStatus("path.native.noMcps")}</p>
             )}
           </div>
 
@@ -226,7 +243,7 @@ export function NativeHarnessSection({
                 ))}
               </ul>
             ) : (
-              <p className="sp-meta" style={{ margin: 0 }}>{loading ? pt("path.native.scanning") : pt("path.native.noPlugins")}</p>
+              <p className="sp-meta" style={{ margin: 0 }}>{renderEmptyStatus("path.native.noPlugins")}</p>
             )}
           </div>
         </div>

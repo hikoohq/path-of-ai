@@ -256,16 +256,27 @@ export const IdentityEditor = memo(function IdentityEditor({
     });
     const currentId = draft.accountId.trim();
     if (currentId && !opts.some((o) => o.value === currentId)) {
-      opts.push({ value: currentId, label: pt("path.prop.notFound", { id: currentId }) });
+      opts.push({
+        value: currentId,
+        label: pt("path.prop.missingAccount"),
+        description: currentId,
+      });
     }
     return opts;
   }, [targetAccounts, draft.accountId, locale]);
 
   const harnessOptions = useMemo<SelectOptionItem[]>(() => {
     void locale;
-    const opts = catalog.harnesses.map((h) => ({ value: h.id, label: `${h.label ?? h.name} (${h.id})` }));
+    const opts: SelectOptionItem[] = catalog.harnesses.map((h) => ({
+      value: h.id,
+      label: h.label ?? h.name,
+    }));
     if (draft.harness && !opts.some((o) => o.value === draft.harness)) {
-      opts.push({ value: draft.harness, label: pt("path.prop.notFound", { id: draft.harness }) });
+      opts.push({
+        value: draft.harness,
+        label: pt("path.prop.missingHarness"),
+        description: draft.harness,
+      });
     }
     return opts;
   }, [catalog.harnesses, draft.harness, locale]);
@@ -280,7 +291,7 @@ export const IdentityEditor = memo(function IdentityEditor({
     return buildGroupedGatewayOptions(compatible, {
       supportedProtocols: supported,
       currentGatewayId: draft.gateway,
-      missingLabel: (id) => pt("path.prop.notFound", { id }),
+      missingLabel: () => pt("path.prop.missingGateway"),
     });
   }, [catalog.adapterProtocols, catalog.gateways, catalog.harnesses, draft.gateway, draft.harness, locale]);
 
@@ -336,6 +347,12 @@ export const IdentityEditor = memo(function IdentityEditor({
     const q = toolQuery.trim().toLocaleLowerCase();
     return catalog.tools.filter((tool) => !q || `${tool.name} ${tool.id} ${tool.kind}`.toLocaleLowerCase().includes(q));
   }, [catalog.tools, toolQuery]);
+
+  const catalogueToolByKey = useMemo(() => {
+    const map = new Map<string, (typeof catalog.tools)[number]>();
+    for (const tool of catalog.tools) map.set(`${tool.kind}:${tool.id}`, tool);
+    return map;
+  }, [catalog.tools]);
 
   const toggleTool = (kind: Selection["kind"], id: string) => {
     if (locked) return;
@@ -771,22 +788,29 @@ export const IdentityEditor = memo(function IdentityEditor({
 
       {draft.tools.length > 0 && (
         <div className="path-tool-versions" id="tool-versions">
-          {draft.tools.map((tool) => (
-            <div className="path-tool-version-row" key={`${tool.kind}:${tool.id}`}>
-              <span className={`path-badge path-badge--${tool.kind}`}>{kindLabel(tool.kind)}</span>
-              <span className="path-tool-version-id sp-selectable" title={tool.id}>{tool.id}</span>
-              {!locked && (
-                <Button
-                  size="small"
-                  variant="quiet"
-                  aria-label={pt("path.tools.removeAria", { id: tool.id })}
-                  onClick={() => toggleTool(tool.kind, tool.id)}
-                >
-                  {pt("path.tools.remove")}
-                </Button>
-              )}
-            </div>
-          ))}
+          {draft.tools.map((tool) => {
+            const catalogTool = catalogueToolByKey.get(`${tool.kind}:${tool.id}`);
+            const toolDisplayName = catalogTool?.name?.trim() || pt("path.tools.unknownName");
+            return (
+              <div className="path-tool-version-row" key={`${tool.kind}:${tool.id}`}>
+                <span className={`path-badge path-badge--${tool.kind}`}>{kindLabel(tool.kind)}</span>
+                <span className="path-tool-version-main" title={tool.id}>
+                  <span className="path-tool-version-name sp-selectable">{toolDisplayName}</span>
+                  <span className="path-tool-version-id sp-selectable sp-mono" title={tool.id}>{tool.id}</span>
+                </span>
+                {!locked && (
+                  <Button
+                    size="small"
+                    variant="quiet"
+                    aria-label={pt("path.tools.removeAria", { name: toolDisplayName })}
+                    onClick={() => toggleTool(tool.kind, tool.id)}
+                  >
+                    {pt("path.tools.remove")}
+                  </Button>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -988,7 +1012,9 @@ export const IdentityEditor = memo(function IdentityEditor({
             value: matchedHarness ? (
               <span className="sp-mono">{matchedHarness.label ?? matchedHarness.name}</span>
             ) : draft.harness ? (
-              <StatusBadge tone="error">{pt("path.prop.notFound", { id: draft.harness })}</StatusBadge>
+              <span title={draft.harness}>
+                <StatusBadge tone="error">{pt("path.prop.missingHarness")}</StatusBadge>
+              </span>
             ) : (
               <span className="sp-meta">{pt("path.prop.pendingSelect")}</span>
             ),

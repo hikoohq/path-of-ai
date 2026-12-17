@@ -141,6 +141,9 @@ const PATH_MESSAGES = {
   "path.prop.type": { "zh-CN": "身份类型", en: "Type" },
   "path.prop.harness": { "zh-CN": "绑定 Harness", en: "Harness" },
   "path.prop.notFound": { "zh-CN": "{id}（未找到）", en: "{id} (Not found)" },
+  "path.prop.missingAccount": { "zh-CN": "未找到的账号（已失效）", en: "Missing account (no longer available)" },
+  "path.prop.missingHarness": { "zh-CN": "未找到的 AI 引擎（已失效）", en: "Missing AI engine (no longer available)" },
+  "path.prop.missingGateway": { "zh-CN": "未找到的模型网关（已失效）", en: "Missing model gateway (no longer available)" },
   "path.prop.pendingSelect": { "zh-CN": "待选择", en: "Unselected" },
   "path.prop.loginSource": { "zh-CN": "登录来源", en: "Login Source" },
   "path.prop.diagStatus": { "zh-CN": "诊断状态", en: "Diagnostics" },
@@ -299,7 +302,8 @@ const PATH_MESSAGES = {
   "path.tools.noMatch": { "zh-CN": "没有匹配的工具。", en: "No matching tools." },
   "path.tools.followCatalog": { "zh-CN": "已挂载的工具将沿用开放目录中的当前内容。", en: "Mounted tools always resolve to the current open catalog content." },
   "path.tools.remove": { "zh-CN": "移出", en: "Remove" },
-  "path.tools.removeAria": { "zh-CN": "移出 {id}", en: "Remove {id}" },
+  "path.tools.removeAria": { "zh-CN": "移出 {name}", en: "Remove {name}" },
+  "path.tools.unknownName": { "zh-CN": "未找到的工具", en: "Unknown tool" },
   "path.tools.kindCombo": { "zh-CN": "组合", en: "Combo" },
 
   "path.entrance.openTerminal": { "zh-CN": "在终端里打开", en: "Open in Terminal" },
@@ -376,6 +380,7 @@ const PATH_MESSAGES = {
   "path.native.noSkills": { "zh-CN": "未发现原生 Skill", en: "No native Skills found" },
   "path.native.noMcps": { "zh-CN": "未发现原生 MCP", en: "No native MCP found" },
   "path.native.noPlugins": { "zh-CN": "未发现引擎私有插件", en: "No engine-only plugins found" },
+  "path.native.loadFailed": { "zh-CN": "读取失败，点击重试", en: "Failed to load. Click to retry" },
 
   "path.err.IDENTITY_LOGIN_UNSUPPORTED": { "zh-CN": "所选 Harness 适配器不支持 Hikoo 托管官方账号。", en: "The selected Harness adapter does not support managed official accounts." },
   "path.err.LOGIN_REQUIRED": { "zh-CN": "所绑定的官方账号尚未完成登录，请先在「命途」完成登录后再启动会话。", en: "The bound official account is not signed in yet. Sign in under Path of AI before starting a session." },

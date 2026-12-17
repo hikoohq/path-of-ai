@@ -257,10 +257,26 @@ body {
   background: var(--sp-paper-raised);
 }
 
+.path-tool-version-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.path-tool-version-name {
+  font-size: var(--sp-text-data);
+  font-weight: 600;
+  color: var(--sp-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .path-tool-version-id {
   font-family: var(--sp-font-mono);
-  font-size: var(--sp-text-data);
-  color: var(--sp-ink);
+  font-size: var(--sp-text-data-small);
+  color: var(--sp-ink-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -598,6 +614,22 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.path-native-retry {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sp-gold);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.path-native-retry:hover {
+  color: var(--sp-ink);
 }
 
 /* ── Usage Tab (Official Account Pool & 5h/7d Quota Echo · ui-polish-kit) ── */
