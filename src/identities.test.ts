@@ -5,14 +5,17 @@ import type { Document } from '@hikoo-core/ai-scroll-spec';
 import { aiPathPlugin } from './plugin.js';
 import { temporaryHome } from './testing/home.js';
 
-test('Path relays identity list and copy with caller checks', async t => {
+test('Path relays identity quota buckets from Core catalog and get with caller checks', async t => {
   const home = await temporaryHome(t);
   const ownUi = { callerKind: 'ui', callerId: aiPathPlugin.manifest.id } as const;
   const base = { specVersion: '1', harness: 'local' };
-  const catalog = { identities: [], harnesses: [], tools: [], gateways: [], adapterProtocols: {}, adapterCapabilities: {}, issues: [] };
+  const derived = { ref: { identity: 'spark' }, model: 'gpt-5.3-codex-spark', quotaBuckets: ['spark'], document: base };
+  const native = { ref: { harness: 'local' }, default: true, document: base };
+  const catalog = { identities: [derived, native], harnesses: [], tools: [], gateways: [], adapterProtocols: {}, adapterCapabilities: {}, issues: [] };
   const copy = { harness: 'local', newId: 'copy', combinationId: 'review' }, copied = { ref: { identity: 'copy' }, document: base, adapterCapabilities: {} };
   const handlers: Record<string, (params: Document) => unknown> = {
     'identities.catalog': p => { assert.deepEqual(p, { includeDocument: true }); return catalog; },
+    'identities.get': p => { assert.deepEqual(p, derived.ref); return derived; },
     'identities.copy': p => { assert.deepEqual(p, copy); return copied; },
   };
   const { methods } = await aiPathPlugin.activate({ pluginId: ownUi.callerId, homeDir: home, dataDir: home, configDir: home, cacheDir: home, logger: console,
@@ -23,6 +26,7 @@ test('Path relays identity list and copy with caller checks', async t => {
     }, listCapabilityProviders: () => [], listCapabilities: () => [], emitEvent() {}, onEvent: () => () => undefined } });
   const call = async <T = unknown>(method: string, params: Document = {}, caller: RpcCallContext = ownUi) => await methods![method](params, caller) as T;
   assert.deepEqual(await call('identities.list'), catalog);
+  assert.deepEqual(await call('identities.get', derived.ref), derived);
   assert.deepEqual(await call('identities.copy', copy), copied);
   await assert.rejects(call('identities.copy', { ...copy, identity: 'extra' }), { code: 'INVALID_ARGUMENT' });
   for (const method of ['identities.list', 'identities.get', 'identities.save'])
