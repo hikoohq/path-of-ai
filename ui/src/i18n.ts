@@ -19,7 +19,6 @@ const PATH_MESSAGES = {
   "path.adopted.preview": { "zh-CN": "预览此副本的更新", en: "Preview update for this copy" },
   "path.adopted.rebind": { "zh-CN": "新版改变了锁定依赖，请另装副本并核对绑定。", en: "The new release changes pinned dependencies. Install a separate copy and review its bindings." },
   "path.adopted.release": { "zh-CN": "查看新版发行", en: "View release" },
-  "path.tab.market": { "zh-CN": "市场", en: "Market" },
   "path.tab.evaluate": { "zh-CN": "本机自测", en: "Local Self-Test" },
   "path.identity.evaluateBtn": { "zh-CN": "评测", en: "Evaluate" },
   "path.identity.publishBtn": { "zh-CN": "发布", en: "Publish" },
@@ -395,9 +394,16 @@ const PATH_MESSAGES = {
   "path.loginSource.native": { "zh-CN": "本机原装登录", en: "Native Harness login" },
 
   "path.market.configureLocal": { "zh-CN": "前往命途配置引擎", en: "Configure engine in Path" },
-  "path.market.uninstallPartial": {
-    "zh-CN": "身份「{id}」已从本机删除，但市场采用记录清理失败：{reason}",
-    en: "Removed identity “{id}”, but failed to clear its Market adoption record: {reason}",
+  "path.identity.backToList": { "zh-CN": "← 返回身份", en: "← Back to Identities" },
+  "path.harness.backToList": { "zh-CN": "← 返回本机引擎", en: "← Back to Local Engines" },
+  "path.harness.missingPluginReceipt": {
+    "zh-CN": "引擎适配器回执缺少插件信息。",
+    en: "The adapter installation receipt is missing plugin details.",
+  },
+  "path.harness.postInstallScan": { "zh-CN": "前往扫描本机引擎", en: "Scan Local Engines" },
+  "path.market.refreshWarn": {
+    "zh-CN": "操作已完成，但刷新本机目录失败，请手动刷新查看最新状态。",
+    en: "Completed, but refreshing the local catalog failed. Please refresh manually to see the latest state.",
   },
   "path.focus.notFound": {
     "zh-CN": "未在本机目录中找到身份「{id}」，可能已被删除或尚未安装。",

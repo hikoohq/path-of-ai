@@ -6,6 +6,7 @@ import {
 } from "@hikoo-core/ai-law-contracts";
 import {
   Button,
+  HarnessManagerPanel,
   MarketPanel,
   GuideTriggerButton,
   IdentityWorkbench,
@@ -23,6 +24,7 @@ import {
   useUiLocale,
   type BaseHarnessSubTab,
   type GuideStep,
+  type HarnessManagerFocusRequest,
   type IdentityQuickLaunchResult,
   type IdentityWorkbenchFocusRequest,
   type IdentityWorkbenchItem,
@@ -34,7 +36,7 @@ import { buildIdentityMoreActions } from "../../src/identity-actions.js";
 import type { IdentityCatalog } from "./identity-model.js";
 import { PathUsageTab } from "./components/PathUsageTab.js";
 
-type PathTabId = "identities" | "usage" | "market" | "cli-workbench" | "settings";
+type PathTabId = "identities" | "harness" | "usage" | "cli-workbench" | "settings";
 
 const EMPTY_CATALOG: IdentityCatalog = {
   identities: [],
@@ -71,8 +73,11 @@ function IdentityAppInner() {
   const [statusIsError, setStatusIsError] = useState(false);
 
   const [workbenchRefreshKey, setWorkbenchRefreshKey] = useState(0);
+  const [harnessRefreshKey, setHarnessRefreshKey] = useState(0);
   const [usageRefreshSeq, setUsageRefreshSeq] = useState(0);
   const [workbenchFocus, setWorkbenchFocus] = useState<IdentityWorkbenchFocusRequest | null>(null);
+  const [harnessFocus, setHarnessFocus] = useState<HarnessManagerFocusRequest | null>(null);
+  const [marketOpen, setMarketOpen] = useState<"identities" | "harness" | null>(null);
   const [cliRunningCount, setCliRunningCount] = useState(0);
   const [cliFocusTerminalId, setCliFocusTerminalId] = useState<string | null>(null);
 
@@ -122,6 +127,7 @@ function IdentityAppInner() {
 
   const focusWorkbench = useCallback((ref: CoreIdentityRef, baseSubTab?: BaseHarnessSubTab) => {
     pendingFocusRef.current = null;
+    setMarketOpen(null);
     setTab("identities");
     setWorkbenchFocus({ seq: ++focusSeqRef.current, ref, ...(baseSubTab ? { baseSubTab } : {}) });
   }, []);
@@ -136,6 +142,7 @@ function IdentityAppInner() {
 
   const focusWorkbenchScan = useCallback((returnPageId?: ShellFocusPayload["returnPageId"]) => {
     pendingFocusRef.current = null;
+    setMarketOpen(null);
     setTab("identities");
     setWorkbenchFocus({
       seq: ++focusSeqRef.current,
@@ -146,23 +153,41 @@ function IdentityAppInner() {
 
   useUiEvent<ShellFocusPayload>("shell.focus", (focus) => {
     if (!focus) return;
+    if (focus.tab === "harness") {
+      clearPendingFocus();
+      setTab("harness");
+      setMarketOpen(null);
+      setHarnessRefreshKey((n) => n + 1);
+      if (focus.action === "scan" || focus.itemId || focus.returnPageId) {
+        setHarnessFocus({
+          seq: ++focusSeqRef.current,
+          ...(focus.action === "scan" ? { scan: true } : {}),
+          ...(focus.itemId ? { harnessId: focus.itemId } : {}),
+          ...(focus.returnPageId ? { returnPageId: focus.returnPageId } : {}),
+        });
+      }
+      return;
+    }
     if (focus.action === "scan") {
       focusWorkbenchScan(focus.returnPageId);
       return;
     }
     if (focus.tab === "usage") {
       clearPendingFocus();
+      setMarketOpen(null);
       setTab("usage");
       setUsageRefreshSeq((n) => n + 1);
       return;
     }
-    if (focus.tab === "market") {
+    if (focus.tab === "identities" && !focus.itemId) {
       clearPendingFocus();
-      setTab("market");
+      setTab("identities");
+      setMarketOpen(null);
       return;
     }
     if (focus.tab === "cli-workbench" && surface === "standalone") {
       clearPendingFocus();
+      setMarketOpen(null);
       setTab("cli-workbench");
       if (focus.itemId) setCliFocusTerminalId(focus.itemId);
       return;
@@ -225,16 +250,20 @@ function IdentityAppInner() {
       const next = nextId as PathTabId;
       if (next === tab) return;
       clearPendingFocus();
+      setMarketOpen(null);
       setTab(next);
       setStatus("");
       if (next === "identities") {
         void refreshSummary();
         setWorkbenchRefreshKey((n) => n + 1);
+      } else if (next === "harness") {
+        void refreshSummary();
+        setHarnessRefreshKey((n) => n + 1);
       } else if (next === "usage") {
         setUsageRefreshSeq((n) => n + 1);
       }
     },
-    [refreshSummary, setStatus, tab],
+    [clearPendingFocus, refreshSummary, setStatus, tab],
   );
 
   const handleIdentityLaunched = useCallback(
@@ -304,7 +333,62 @@ function IdentityAppInner() {
       id: "identities",
       label: pt("path.tab.identities"),
       icon: <svg className="icon" aria-hidden="true"><use href="#i-id-card" /></svg>,
-      content: (
+      content: marketOpen === "identities" ? (
+        <div className="path-market-source">
+          <MarketPanel
+            bookmark="identity"
+            active={tab === "identities" && marketOpen === "identities"}
+            surface={surface}
+            onBack={() => setMarketOpen(null)}
+            backLabel={pt("path.identity.backToList")}
+            onInstalled={async () => {
+              const refreshed = await refreshSummary();
+              setWorkbenchRefreshKey((n) => n + 1);
+              if (!refreshed) {
+                const warn = pt("path.market.refreshWarn");
+                setStatus(warn, true);
+                toast.push({ tone: "warn", text: warn });
+              }
+            }}
+            onViewLocal={(target) => {
+              if (target.kind === "identity") openLocalIdentity(target.id);
+            }}
+            onUninstallLocal={
+              bridge
+                ? async (target, uninstallOptions) => {
+                    if (target.kind !== "identity") return;
+                    await bridge.invoke("market.uninstall", {
+                      type: "identity_template",
+                      localId: target.id,
+                      removeBrowsers: Boolean(uninstallOptions?.removeBrowsers),
+                    });
+                    const refreshed = await refreshSummary();
+                    setWorkbenchRefreshKey((n) => n + 1);
+                    if (!refreshed) {
+                      const warn = pt("path.market.refreshWarn");
+                      setStatus(warn, true);
+                      toast.push({ tone: "warn", text: warn });
+                    }
+                  }
+                : undefined
+            }
+            renderPostInstallActions={(pkg) =>
+              pkg.targets
+                .filter((t) => t.kind === "identity")
+                .map((t) => (
+                  <Button
+                    key={`path-local-${t.id}`}
+                    size="small"
+                    variant="primary"
+                    onClick={() => openLocalIdentity(t.id)}
+                  >
+                    {pt("path.market.configureLocal")}
+                  </Button>
+                ))
+            }
+          />
+        </div>
+      ) : (
         <div className="paper-scroll-body path-panel-body path-panel-body--workbench">
           <div className="sp-instrument path-instrument">
             <IdentityWorkbench
@@ -312,6 +396,7 @@ function IdentityAppInner() {
               active={tab === "identities"}
               focusRequest={workbenchFocus}
               refreshKey={workbenchRefreshKey}
+              onOpenMarket={() => setMarketOpen("identities")}
               onOpenPublish={surface === "embedded" ? handleOpenPublish : undefined}
               getIdentityMoreActions={(item) =>
                 buildIdentityMoreActions({
@@ -326,7 +411,93 @@ function IdentityAppInner() {
               }
               onLaunched={handleIdentityLaunched}
               onUserSelect={clearPendingFocus}
-              onChanged={() => { void refreshSummary(); }}
+              onChanged={() => {
+                void refreshSummary();
+                setHarnessRefreshKey((n) => n + 1);
+              }}
+            />
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: "harness",
+      label: pt("path.tab.harness"),
+      icon: <svg className="icon" aria-hidden="true"><use href="#i-monitor" /></svg>,
+      content: marketOpen === "harness" ? (
+        <div className="path-market-source">
+          <MarketPanel
+            bookmark="harness"
+            active={tab === "harness" && marketOpen === "harness"}
+            surface={surface}
+            onBack={() => setMarketOpen(null)}
+            backLabel={pt("path.harness.backToList")}
+            onInstalled={async (result) => {
+              const release = result.target.pluginRelease;
+              if (!release) throw new Error(pt("path.harness.missingPluginReceipt"));
+              const refreshed = await refreshSummary();
+              setHarnessRefreshKey((n) => n + 1);
+              setWorkbenchRefreshKey((n) => n + 1);
+              if (!refreshed) {
+                const warn = pt("path.market.refreshWarn");
+                setStatus(warn, true);
+                toast.push({ tone: "warn", text: warn });
+              }
+            }}
+            onViewLocal={() => {
+              setMarketOpen(null);
+              setHarnessRefreshKey((n) => n + 1);
+              setWorkbenchRefreshKey((n) => n + 1);
+            }}
+            onUninstallLocal={
+              bridge
+                ? async (target) => {
+                    if (target.kind !== "plugin") return;
+                    await bridge.invoke("market.plugin.uninstall", {
+                      pluginId: target.id,
+                      expectedType: "harness_adapter",
+                    });
+                    const refreshed = await refreshSummary();
+                    setHarnessRefreshKey((n) => n + 1);
+                    setWorkbenchRefreshKey((n) => n + 1);
+                    if (!refreshed) {
+                      const warn = pt("path.market.refreshWarn");
+                      setStatus(warn, true);
+                      toast.push({ tone: "warn", text: warn });
+                    }
+                  }
+                : undefined
+            }
+            renderPostInstallActions={(pkg) =>
+              pkg.type === "harness_adapter" ? (
+                <Button
+                  size="small"
+                  variant="primary"
+                  onClick={() => {
+                    setMarketOpen(null);
+                    setHarnessRefreshKey((n) => n + 1);
+                    setWorkbenchRefreshKey((n) => n + 1);
+                    setHarnessFocus({ seq: ++focusSeqRef.current, scan: true });
+                  }}
+                >
+                  {pt("path.harness.postInstallScan")}
+                </Button>
+              ) : null
+            }
+          />
+        </div>
+      ) : (
+        <div className="paper-scroll-body path-panel-body path-panel-body--workbench">
+          <div className="sp-instrument path-instrument">
+            <HarnessManagerPanel
+              active={tab === "harness"}
+              focusRequest={harnessFocus}
+              refreshKey={harnessRefreshKey}
+              onOpenMarket={() => setMarketOpen("harness")}
+              onChanged={() => {
+                void refreshSummary();
+                setWorkbenchRefreshKey((n) => n + 1);
+              }}
             />
           </div>
         </div>
@@ -344,59 +515,6 @@ function IdentityAppInner() {
           refreshSeq={usageRefreshSeq}
           onOpenHarnessAccounts={(harnessId) => focusWorkbench({ harness: harnessId }, "accounts")}
           onStatus={setStatus}
-        />
-      ),
-    },
-    {
-      id: "market",
-      label: pt("path.tab.market"),
-      icon: <svg className="icon" aria-hidden="true"><use href="#i-store" /></svg>,
-      content: (
-        <MarketPanel
-          bookmark="identity"
-          active={tab === "market"}
-          onInstalled={async () => {
-            await refreshSummary();
-            setWorkbenchRefreshKey((n) => n + 1);
-          }}
-          onViewLocal={(target) => {
-            if (target.kind === "identity") openLocalIdentity(target.id);
-          }}
-          onUninstallLocal={
-            bridge
-              ? async (target, uninstallOptions) => {
-                  if (target.kind !== "identity") return;
-                  const res = await bridge.invoke<{ removed: true; marketForgetError?: string }>("identities.remove", {
-                    identity: target.id,
-                    removeBrowsers: Boolean(uninstallOptions?.removeBrowsers),
-                  });
-                  await refreshSummary();
-                  setWorkbenchRefreshKey((n) => n + 1);
-                  if (res?.marketForgetError) {
-                    const warnMsg = pt("path.market.uninstallPartial", {
-                      id: target.id,
-                      reason: res.marketForgetError,
-                    });
-                    setStatus(warnMsg, true);
-                    toast.push({ tone: "warn", text: warnMsg });
-                  }
-                }
-              : undefined
-          }
-          renderPostInstallActions={(pkg) =>
-            pkg.targets
-              .filter((t) => t.kind === "identity")
-              .map((t) => (
-                <Button
-                  key={`path-local-${t.id}`}
-                  size="small"
-                  variant="primary"
-                  onClick={() => openLocalIdentity(t.id)}
-                >
-                  {pt("path.market.configureLocal")}
-                </Button>
-              ))
-          }
         />
       ),
     },
@@ -464,10 +582,13 @@ function IdentityAppInner() {
         detail: pt("path.guide.sMarketDetail"),
         status: hasMarketIdentity ? "ready" : "pending",
         actionLabel: pt("path.guide.sMarketAction"),
-        onAction: () => handleTabChange("market"),
+        onAction: () => {
+          setTab("identities");
+          setMarketOpen("identities");
+        },
       },
     ];
-  }, [catalog.harnesses.length, counts.custom, firstHarness, focusWorkbenchScan, handleTabChange, hasMarketIdentity, locale]);
+  }, [catalog.harnesses.length, counts.custom, firstHarness, focusWorkbenchScan, hasMarketIdentity, locale]);
 
   const guideBand = guide.open ? (
     <ProgressiveGuidePanel
@@ -508,7 +629,7 @@ function IdentityAppInner() {
           onChange={handleTabChange}
           trailing={<GuideTriggerButton open={guide.open} onToggle={guide.toggle} attention={pathEmpty} />}
         />
-        {tab !== "market" && tab !== "cli-workbench" && (
+        {marketOpen !== tab && tab !== "cli-workbench" && (
           <div className="path-statusbar-wrap">
             <StatusBar
               start={

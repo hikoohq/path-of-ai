@@ -158,6 +158,8 @@ test('Path removes the named identity before clearing its market receipt', { tim
   await assert.rejects(remove(input, market), { code: 'FORBIDDEN' });
   assert.deepEqual(await remove(input), removed);
   assert.deepEqual(calls.splice(0), [namedRemoval, cleanup]);
+  assert.deepEqual(await remove({ identity: 'adopted' }), removed);
+  assert.deepEqual(calls.splice(0), [['hikoo.core', 'identities.remove', { identity: 'adopted' }], cleanup]);
   assert.deepEqual(await remove({ harness: 'native' }), removed);
   assert.deepEqual(calls.splice(0), [['hikoo.core', 'identities.remove', { harness: 'native' }]]);
 
