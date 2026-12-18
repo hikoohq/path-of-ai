@@ -1,4 +1,4 @@
-import { IDENTITY_PERMISSION_MODES, MARKET_CAPABILITY, registerErrorRefs, type PluginModule } from '@hikoo-core/ai-law-contracts';
+import { MARKET_CAPABILITY, registerErrorRefs, type PluginModule } from '@hikoo-core/ai-law-contracts';
 import { GATEWAY_PROTOCOL_ORDER, resolveHikooHome } from '@hikoo-core/ai-scroll-spec';
 import { nonEmptyStringSchema, hikooIdSchema, z } from '@hikoo-core/ai-tide-core';
 import { definePlugin, rpcMethod } from '@hikoo-core/ai-tide-core/plugin';
@@ -15,13 +15,13 @@ const marketApply = marketId.extend({
   initialBindings: z.strictObject({
     harness: hikooIdSchema, gateway: hikooIdSchema.optional(), accountId: hikooIdSchema.optional(),
     accountPool: z.boolean().optional(),
-    permissionMode: z.enum(IDENTITY_PERMISSION_MODES).optional(),
-  }).optional(),
+    permissionMode: z.unknown().optional(),
+  }).transform(({ permissionMode: _legacyPermission, ...bindings }) => bindings).optional(),
   marketRecommendations: z.strictObject({
     harness: hikooIdSchema.optional(), model: nonEmptyStringSchema.optional(), reasoningEffort: nonEmptyStringSchema.optional(),
     gateway: hikooIdSchema.optional(), gatewayProtocol: z.enum(GATEWAY_PROTOCOL_ORDER).optional(),
-    permissionMode: z.enum(IDENTITY_PERMISSION_MODES).exclude(['inherit']).optional(),
-  }).optional(),
+    permissionMode: z.unknown().optional(),
+  }).transform(({ permissionMode: _legacyPermission, ...recommendations }) => recommendations).optional(),
 });
 
 const hasSingleRef = (value: { identity?: string; harness?: string }) =>

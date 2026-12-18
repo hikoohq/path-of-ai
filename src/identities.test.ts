@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { notFound, type RpcCallContext } from '@hikoo-core/ai-law-contracts';
-import type { Document } from '@hikoo-core/ai-scroll-spec';
+import { parseJson, type Document, type Identity } from '@hikoo-core/ai-scroll-spec';
 import { aiPathPlugin } from './plugin.js';
 import { temporaryHome } from './testing/home.js';
 
@@ -45,7 +45,9 @@ test('Path relays identity changes and validates locally selected Market account
     'identities.get': p => {
       const document = saved.get(String(p.identity));
       if (!document) throw notFound('Identity not found.');
-      return { ref: { identity: p.identity }, document, ...(document.accountPool === true && { accountPool: true }) };
+      const { marketRecommendations, permissionMode } = parseJson('identity', String(p.identity), document) as Identity;
+      return { ref: { identity: p.identity }, document, ...(document.accountPool === true && { accountPool: true }),
+        ...(marketRecommendations && { marketRecommendations }), ...(permissionMode && { permissionMode }) };
     },
     'identities.save': p => {
       saved.set(String(p.id), p.document as Document);
@@ -100,16 +102,22 @@ test('Path relays identity changes and validates locally selected Market account
   assert.equal(exported.document.accountPool, undefined);
   assert.equal(exported.localBindings.accountPool, true);
 
-  const marketRecommendations = { harness: 'engine', model: 'market-model', reasoningEffort: 'high', permissionMode: 'full-access' };
-  const downloaded = { id: 'downloaded', expectedRevision: null, marketRecommendations,
+  const marketRecommendations = { harness: 'engine', model: 'market-model', reasoningEffort: 'high' };
+  const downloaded = { id: 'downloaded', expectedRevision: null, marketRecommendations: { ...marketRecommendations, permissionMode: 'full-access' },
     document: { ...doc, model: 'market-model', reasoningEffort: 'high', permissionMode: 'full-access' } };
   await assert.rejects(call('market.identities.apply', { ...downloaded, marketRecommendations: { apiKey: 'fixture' } }, market),
     { code: 'INVALID_ARGUMENT' });
   const { revision } = await call<{ revision: string }>('market.identities.apply', downloaded, market);
   assert.deepEqual(saved.get('downloaded'), { specVersion: '1', name: 'Engineer', model: 'market-model', reasoningEffort: 'high', marketRecommendations });
-  const nextRecommendations = { ...marketRecommendations, model: 'next-model', permissionMode: 'read-only' };
-  const next = await call<{ revision: string }>('market.identities.apply', { ...downloaded, expectedRevision: revision,
-    marketRecommendations: nextRecommendations }, market);
+  saved.set('downloaded', { ...saved.get('downloaded'), permissionMode: 'full-access' });
+  const legacy = await call<{ revision: string; excludedFields: string[]; localBindings: Document }>('market.identities.export', { id: 'downloaded' }, market);
+  assert.notEqual(legacy.revision, revision);
+  assert.ok(legacy.excludedFields.includes('permissionMode'));
+  assert.equal(legacy.localBindings.permissionMode, undefined);
+  const nextRecommendations = { ...marketRecommendations, model: 'next-model' };
+  const next = await call<{ revision: string }>('market.identities.apply', { ...downloaded, expectedRevision: legacy.revision,
+    marketRecommendations: { ...nextRecommendations, permissionMode: 'read-only' } }, market);
+  assert.equal(saved.get('downloaded')?.permissionMode, undefined);
   assert.deepEqual(saved.get('downloaded')?.marketRecommendations, nextRecommendations);
   await call('market.identities.apply', { id: 'downloaded', expectedRevision: next.revision, document: downloaded.document }, market);
   assert.deepEqual(saved.get('downloaded')?.marketRecommendations, nextRecommendations);
@@ -119,8 +127,9 @@ test('Path relays identity changes and validates locally selected Market account
   assert.equal(publication.document.model, 'market-model');
   assert.equal(publication.document.reasoningEffort, 'high');
   await call('market.identities.apply', { ...downloaded, id: 'restricted', marketRecommendations: nextRecommendations,
+    initialBindings: { harness: 'local', permissionMode: 'full-access' },
     document: { ...downloaded.document, permissionMode: 'read-only' } }, market);
-  assert.equal(saved.get('restricted')?.permissionMode, 'read-only');
+  assert.equal(saved.get('restricted')?.permissionMode, undefined);
   assert.ok(calls.every(c => c.capability === 'hikoo.core'));
 });
 

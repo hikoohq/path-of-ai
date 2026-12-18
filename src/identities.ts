@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import {
   conflict, failedPrecondition, invalidArgument, isVortexError, MARKET_MARKER, notFound, DETAIL_CODES,
   type AdapterCapabilitySummary, type CoreIdentityDocumentItem, type HarnessAccountsListResult,
-  type HarnessAdapterInfo, type IdentityMarketRecommendations, type IdentityPermissionMode, type IdentityUserTagsResult,
+  type HarnessAdapterInfo, type IdentityMarketRecommendations, type IdentityUserTagsResult,
 } from '@hikoo-core/ai-law-contracts';
 import {
   configDigest, object, parseJson, readCatalog, requireIdentityFile,
@@ -13,11 +13,11 @@ export type IdentityItem = CoreIdentityDocumentItem;
 type PathIdentityItem = IdentityItem & { adapterCapabilities: Record<string, AdapterCapabilitySummary> };
 type IdentityCoreCall = <T = unknown>(method: string, params: Document) => Promise<T>;
 type InitialBindings = {
-  harness: string; gateway?: string; accountId?: string; accountPool?: boolean; permissionMode?: IdentityPermissionMode;
+  harness: string; gateway?: string; accountId?: string; accountPool?: boolean;
 };
 
-const bindingFields = ['harness', 'gateway', 'accountId', 'accountPool', 'permissionMode', 'login'] as const;
-const excludedFields = [...bindingFields, 'marketRecommendations'] as const;
+const bindingFields = ['harness', 'gateway', 'accountId', 'accountPool', 'login'] as const;
+const excludedFields = [...bindingFields, 'permissionMode', 'marketRecommendations'] as const;
 
 function marketDocument(document: Document) {
   const exposed = { ...document };
@@ -114,9 +114,9 @@ export class Identities {
   async marketExport(id: string) {
     const item = await this.marketItem(id);
     if (!item) return { exists: false, revision: null, document: null, excludedFields };
-    const { harnessId: harness, targetId, gateway, accountId, accountPool, permissionMode } = item;
+    const { harnessId: harness, targetId, gateway, accountId, accountPool } = item;
     return { exists: true, revision: configDigest(item.document), document: marketDocument(item.document), excludedFields,
-      localBindings: { harness, targetId, gateway, accountId, ...(accountPool && { accountPool }), permissionMode } };
+      localBindings: { harness, targetId, gateway, accountId, ...(accountPool && { accountPool }) } };
   }
 
   private async validateInitialBindings({ harness: id, gateway, accountId, accountPool }: InitialBindings) {
@@ -152,7 +152,7 @@ export class Identities {
     if (expectedRevision !== (current ? configDigest(current.document) : null)) {
       throw conflict('Identity configuration changed. Preview the market update again.');
     }
-    const recommendations = marketRecommendations ?? current?.document.marketRecommendations;
+    const recommendations = marketRecommendations ?? current?.marketRecommendations;
     const next = { ...marketDocument(document), specVersion: document.specVersion ?? '1',
       ...(recommendations !== undefined && { marketRecommendations: recommendations }) };
     if (!current && initialBindings) await this.validateInitialBindings(initialBindings);
@@ -160,8 +160,7 @@ export class Identities {
       id, document: { ...next, ...Object.fromEntries(bindingFields.map(field => [field, current.document[field]])) },
       expectedDocument: current.document, replaceDocument: true, preservePublicLabels: true,
     } : {
-      id, document: { ...next, ...initialBindings,
-        ...(!initialBindings && document.permissionMode === 'read-only' && { permissionMode: 'read-only' }) },
+      id, document: { ...next, ...initialBindings },
       create: true, preservePublicLabels: true,
     });
     return { revision: configDigest(saved.document) };
