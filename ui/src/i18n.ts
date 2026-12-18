@@ -238,13 +238,17 @@ const PATH_MESSAGES = {
   },
   "path.field.account": { "zh-CN": "选择该引擎的官方账号", en: "Select Official Account" },
   "path.field.accountPlaceholder": { "zh-CN": "请选择已登录账号，或点击右侧新增…", en: "Choose an account or click Add Account…" },
+  "path.field.accountNeedHarness": {
+    "zh-CN": "请先在上方选择父级基类引擎，再绑定或新增官方账号。",
+    en: "Select a parent base engine above before binding or adding an official account.",
+  },
   "path.field.accountHint": {
-    "zh-CN": "同一官方账号可被多个同引擎身份复用；退出登录或删除账号请在本页「命途」对应本机引擎的「官方账号」标签中管理。",
-    en: "One official account can be shared across multiple identities on this engine. Sign out or delete accounts under the engine's Accounts tab in Path of AI.",
+    "zh-CN": "官方账号归属父级引擎，同引擎下所有身份及本机入口共用；退出登录或删除账号请在对应本机引擎的「官方账号」标签中管理。",
+    en: "Official accounts belong to the parent engine and are shared across its identities and local entries. Manage sign-out or deletion under the engine's Accounts tab.",
   },
   "path.field.accountEmpty": {
-    "zh-CN": "当前引擎尚未托管官方账号，点击「+ 新增账号」即可就地登录并绑定。",
-    en: "No managed official accounts for this engine yet. Click “+ Add Account” to sign in and bind inline.",
+    "zh-CN": "当前引擎尚未托管官方账号，点击「+ 新增账号」即可就地登录并绑定；官方账号归属父级引擎，同引擎下所有身份及本机入口共用。",
+    en: "No managed official accounts for this engine yet. Click “+ Add Account” to sign in inline; accounts belong to the parent engine and are shared across its identities and local entries.",
   },
   "path.field.accountNeedSelect": {
     "zh-CN": "请先选择或新增一个官方账号后再保存。",

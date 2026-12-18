@@ -173,6 +173,11 @@ export const IdentityEditor = memo(function IdentityEditor({
   const gatewayDiag = evaluateGatewayDiagnostic(catalog, draft, creating, selected);
   const accountDiag = evaluateAccountDiagnostic(catalog, draft, locked, harnessAccounts.accountsById);
   const unsupportedAccount = isAccountLoginUnsupported(catalog, draft.harness);
+  const accountDisabledReason = !matchedHarness
+    ? pt("path.field.accountNeedHarness")
+    : unsupportedAccount
+      ? pt("path.field.supplyAccountUnsupported")
+      : undefined;
   const canOpenDesktop = supportsOpenDesktop(catalog, draft.harness) && savedMode === "native";
   const targetAccounts = useMemo(
     () =>
@@ -568,9 +573,10 @@ export const IdentityEditor = memo(function IdentityEditor({
                 label={pt("path.field.account")}
                 htmlFor={`${idPrefix}-account`}
                 hint={
-                  targetAccounts.length === 0 && !draft.accountId.trim()
+                  accountDisabledReason ??
+                  (targetAccounts.length === 0 && !draft.accountId.trim()
                     ? pt("path.field.accountEmpty")
-                    : pt("path.field.accountHint")
+                    : pt("path.field.accountHint"))
                 }
               >
                 <div className="path-account-picker-row">
@@ -591,6 +597,7 @@ export const IdentityEditor = memo(function IdentityEditor({
                     variant="primary"
                     data-action="add-account"
                     disabled={!matchedHarness || unsupportedAccount}
+                    title={accountDisabledReason}
                     onClick={() => setAddAccountOpen(true)}
                   >
                     {pt("path.account.addBtn")}
@@ -638,7 +645,7 @@ export const IdentityEditor = memo(function IdentityEditor({
                 </div>
               )}
 
-              {!draft.accountId.trim() && !unsupportedAccount && (
+              {matchedHarness && !draft.accountId.trim() && !unsupportedAccount && (
                 <p className="sp-field-hint">{pt("path.field.accountNeedSelect")}</p>
               )}
             </>
@@ -1153,6 +1160,7 @@ export const IdentityEditor = memo(function IdentityEditor({
           targetId={matchedHarness.targetId}
           targetName={harnessTitle}
           harnessId={matchedHarness.id}
+          authMethods={matchedCapability?.authMethods}
           onClose={() => setAddAccountOpen(false)}
           onCreated={(created) => {
             void harnessAccounts.reload();
