@@ -1,14 +1,18 @@
-import type {
-  CoreIdentityIssue,
-  CoreIdentityItem,
-  HarnessAccountSummary,
-  MarketProvenance,
+import {
+  isNativeHarnessAccountId,
+  type CoreIdentityIssue,
+  type CoreIdentityItem,
+  type HarnessAccountSummary,
+  type MarketProvenance,
 } from "@hikoo-core/ai-law-contracts";
 import type { Document, Gateway, GatewayProtocol, Harness, Resource, Selection } from "@hikoo-core/ai-scroll-spec";
 import {
   extractMarketCategories,
   formatGatewayProtocolsShort,
+  formatHarnessAccountDisplayLabel,
+  formatHarnessAccountIdDisplay,
   formatMarketSourceLabel,
+  nativeHarnessAccountSlotLabel,
   formatVortexError,
   getGatewayIngressProtocolsUi,
   getGatewayNativeProtocolsUi,
@@ -246,20 +250,26 @@ export function describeIssue(issue: CoreIdentityIssue): { title: string; text: 
         title: pt("path.issue.IDENTITY_LOGIN_UNSUPPORTED.title"),
         text: pt("path.issue.IDENTITY_LOGIN_UNSUPPORTED.text", { targetId: String(d.targetId ?? "") }),
       };
-    case "ACCOUNT_NOT_FOUND":
+    case "ACCOUNT_NOT_FOUND": {
+      const missingId = String(d.id ?? d.accountId ?? "");
       return {
         title: pt("path.issue.ACCOUNT_NOT_FOUND.title"),
-        text: pt("path.issue.ACCOUNT_NOT_FOUND.text", { id: String(d.id ?? d.accountId ?? "") }),
+        text: pt("path.issue.ACCOUNT_NOT_FOUND.text", {
+          id: isNativeHarnessAccountId(missingId) ? nativeHarnessAccountSlotLabel() : missingId,
+        }),
       };
-    case "ACCOUNT_TARGET_MISMATCH":
+    }
+    case "ACCOUNT_TARGET_MISMATCH": {
+      const mismatchId = String(d.accountId ?? "");
       return {
         title: pt("path.issue.ACCOUNT_TARGET_MISMATCH.title"),
         text: pt("path.issue.ACCOUNT_TARGET_MISMATCH.text", {
-          accountId: String(d.accountId ?? ""),
+          accountId: isNativeHarnessAccountId(mismatchId) ? nativeHarnessAccountSlotLabel() : mismatchId,
           accountTargetId: String(d.accountTargetId ?? ""),
           harnessTargetId: String(d.harnessTargetId ?? ""),
         }),
       };
+    }
     case "FIELD_INVALID":
       return {
         title: pt("path.issue.FIELD_INVALID.title"),
@@ -292,7 +302,9 @@ export function formatLoginSource(
     const accId = accountId.trim();
     if (!accId) return pt("path.loginSource.accountUnset");
     const acc = accountsById?.get(accId);
-    return pt("path.loginSource.account", { name: acc ? acc.label : accId });
+    return pt("path.loginSource.account", {
+      name: formatHarnessAccountIdDisplay(accId, accountsById) || acc?.label || accId,
+    });
   }
   return pt("path.loginSource.native");
 }
@@ -340,6 +352,8 @@ export function createDraftFromIdentity(
     shareNativeAssets: nativeOpts.shareNativeAssets,
   };
 }
+
+export { isNativeFixedAccount, launchRouteMode } from "../../src/native-account.js";
 
 export function identitySupplyMode(entry: IdentityItem): SupplyMode {
   if (entry.default) return "native";
@@ -584,7 +598,7 @@ export function evaluateAccountDiagnostic(
     return {
       tone: "error",
       title: pt("path.issue.ACCOUNT_NOT_FOUND.title"),
-      text: pt("path.account.missing", { id: accId }),
+      text: pt("path.account.missing", { id: formatHarnessAccountIdDisplay(accId, accountsById) }),
     };
   }
   const matched = catalog.harnesses.find((h) => h.id === draft.harness);
@@ -593,7 +607,7 @@ export function evaluateAccountDiagnostic(
       tone: "error",
       title: pt("path.issue.ACCOUNT_TARGET_MISMATCH.title"),
       text: pt("path.issue.ACCOUNT_TARGET_MISMATCH.text", {
-        accountId: account.id,
+        accountId: formatHarnessAccountDisplayLabel(account),
         accountTargetId: account.targetId,
         harnessTargetId: matched.targetId,
       }),

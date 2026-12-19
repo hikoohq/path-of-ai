@@ -1,10 +1,15 @@
 import { memo, useEffect, useId, useMemo, useState, type RefObject } from "react";
+import { isNativeHarnessAccountId } from "@hikoo-core/ai-law-contracts";
 import type { Selection } from "@hikoo-core/ai-scroll-spec";
 import {
   AccountAuthDialog,
   AiContextIndicator,
   buildGroupedGatewayOptions,
+  formatHarnessAccountDisplayLabel,
+  formatHarnessAccountIdDisplay,
   isGatewayCompatibleWithProtocols,
+  nativeHarnessAccountBadgeLabel,
+  nativeHarnessAccountSubtitle,
   AvatarBadge,
   Button,
   ConfigSectionCard,
@@ -50,6 +55,8 @@ import {
   identitySupplyMode,
   isAccountLoginUnsupported,
   isEntranceDirty,
+  isNativeFixedAccount,
+  launchRouteMode,
   issueTone,
   kindLabel,
   marketSourceLabel,
@@ -162,6 +169,9 @@ export const IdentityEditor = memo(function IdentityEditor({
       : `${selected?.ref.identity ?? draft.id} · ${harnessTitle}`;
   const effectiveMode: SupplyMode = locked ? "native" : draft.supplyMode;
   const savedMode: SupplyMode = selected ? identitySupplyMode(selected) : "native";
+  const savedAccountId = selected ? String(selected.document.accountId ?? "") : "";
+  // A fixed native-slot account runs on the local native directory, so desktop launch follows native-route rules.
+  const savedLaunchMode: SupplyMode = launchRouteMode(savedMode, savedAccountId);
   const entranceDirty = !creating && isEntranceDirty(draft, selected);
   const loginModeLabel = formatLoginSource(
     catalog,
@@ -178,7 +188,7 @@ export const IdentityEditor = memo(function IdentityEditor({
     : unsupportedAccount
       ? pt("path.field.supplyAccountUnsupported")
       : undefined;
-  const canOpenDesktop = supportsOpenDesktop(catalog, draft.harness) && savedMode === "native";
+  const canOpenDesktop = supportsOpenDesktop(catalog, draft.harness) && savedLaunchMode === "native";
   const targetAccounts = useMemo(
     () =>
       matchedHarness
@@ -252,8 +262,15 @@ export const IdentityEditor = memo(function IdentityEditor({
     void locale;
     const opts: SelectOptionItem[] = targetAccounts.map((acc) => {
       const stateMeta = harnessAccountStateMeta(acc.lastAuthState, Boolean(acc.pendingFlow));
-      const detail = acc.accountLabel || stateMeta.label;
       const usedText = pt("path.account.usedByShort", { count: acc.usedBy.length });
+      if (acc.isNative === true) {
+        return {
+          value: acc.id,
+          label: `${formatHarnessAccountDisplayLabel(acc)} · ${nativeHarnessAccountSubtitle(acc)} · ${usedText}`,
+          description: pt("path.account.nativeReadonlyNote"),
+        };
+      }
+      const detail = acc.accountLabel || stateMeta.label;
       return {
         value: acc.id,
         label: `${acc.label} · ${detail} · ${usedText}`,
@@ -264,11 +281,13 @@ export const IdentityEditor = memo(function IdentityEditor({
       opts.push({
         value: currentId,
         label: pt("path.prop.missingAccount"),
-        description: currentId,
+        description: isNativeHarnessAccountId(currentId)
+          ? formatHarnessAccountIdDisplay(currentId, harnessAccounts.accountsById)
+          : currentId,
       });
     }
     return opts;
-  }, [targetAccounts, draft.accountId, locale]);
+  }, [targetAccounts, draft.accountId, locale, harnessAccounts.accountsById]);
 
   const harnessOptions = useMemo<SelectOptionItem[]>(() => {
     void locale;
@@ -379,7 +398,9 @@ export const IdentityEditor = memo(function IdentityEditor({
       : savedMode === "gateway"
         ? pt("path.entrance.noteGateway")
         : savedMode === "account"
-          ? pt("path.entrance.noteAccount")
+          ? isNativeFixedAccount(savedAccountId, savedMode)
+            ? pt("path.entrance.noteAccountNative")
+            : pt("path.entrance.noteAccount")
           : canOpenDesktop
             ? pt("path.entrance.noteHarnessDesktop")
             : pt("path.entrance.noteHarness");
@@ -608,6 +629,9 @@ export const IdentityEditor = memo(function IdentityEditor({
               {selectedAccount && (
                 <div className="path-account-status-row" data-account-status-row={selectedAccount.id}>
                   <div className="path-account-status-main">
+                    {selectedAccount.isNative === true && (
+                      <StatusBadge tone="info">{nativeHarnessAccountBadgeLabel()}</StatusBadge>
+                    )}
                     {(() => {
                       const meta = harnessAccountStateMeta(
                         selectedAccount.lastAuthState,
@@ -615,9 +639,15 @@ export const IdentityEditor = memo(function IdentityEditor({
                       );
                       return <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>;
                     })()}
-                    <span className="path-account-status-label">{selectedAccount.label}</span>
-                    {selectedAccount.accountLabel && (
-                      <span className="sp-mono sp-meta sp-selectable">{selectedAccount.accountLabel}</span>
+                    <span className="path-account-status-label">
+                      {formatHarnessAccountDisplayLabel(selectedAccount)}
+                    </span>
+                    {selectedAccount.isNative === true ? (
+                      <span className="sp-meta">{nativeHarnessAccountSubtitle(selectedAccount)}</span>
+                    ) : (
+                      selectedAccount.accountLabel && (
+                        <span className="sp-mono sp-meta sp-selectable">{selectedAccount.accountLabel}</span>
+                      )
                     )}
                     <QuotaStatusPill
                       quota={selectedAccount.quota}
@@ -642,6 +672,11 @@ export const IdentityEditor = memo(function IdentityEditor({
                       {pt("path.account.manageBtn")}
                     </Button>
                   </div>
+                  {selectedAccount.isNative === true && (
+                    <p className="sp-field-hint path-account-native-note">
+                      {pt("path.account.nativeReadonlyNote")}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -853,6 +888,9 @@ export const IdentityEditor = memo(function IdentityEditor({
       {!locked && effectiveMode === "account" && selectedAccount && (
         <div className="path-account-status-row">
           <div className="path-account-status-main">
+            {selectedAccount.isNative === true && (
+              <StatusBadge tone="info">{nativeHarnessAccountBadgeLabel()}</StatusBadge>
+            )}
             {(() => {
               const meta = harnessAccountStateMeta(
                 selectedAccount.lastAuthState,
@@ -860,9 +898,15 @@ export const IdentityEditor = memo(function IdentityEditor({
               );
               return <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>;
             })()}
-            <span className="path-account-status-label">{selectedAccount.label}</span>
-            {selectedAccount.accountLabel && (
-              <span className="sp-mono sp-meta sp-selectable">{selectedAccount.accountLabel}</span>
+            <span className="path-account-status-label">
+              {formatHarnessAccountDisplayLabel(selectedAccount)}
+            </span>
+            {selectedAccount.isNative === true ? (
+              <span className="sp-meta">{nativeHarnessAccountSubtitle(selectedAccount)}</span>
+            ) : (
+              selectedAccount.accountLabel && (
+                <span className="sp-mono sp-meta sp-selectable">{selectedAccount.accountLabel}</span>
+              )
             )}
             <QuotaStatusPill
               quota={selectedAccount.quota}

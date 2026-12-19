@@ -20,7 +20,7 @@ export function accountQuotaRefreshNoticeKey(hadCachedQuota: boolean): "path.quo
 
 export function buildPathAutoQuotaTargets(input: {
   accounts: readonly HarnessAccountSummary[];
-  harnesses?: readonly { id: string; targetId: string }[];
+  harnesses?: readonly { id: string; targetId: string; nativeExtensions?: boolean }[];
   harnessQuotasById: ReadonlyMap<string, UnifiedQuotaSnapshot>;
   adapterCapabilities?: Record<string, AdapterCapabilitySummary>;
   refreshAccount: (accountId: string) => Promise<string | null>;

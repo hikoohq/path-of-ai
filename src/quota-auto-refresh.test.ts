@@ -175,4 +175,99 @@ describe("Path of AI quota auto-refresh targets & scheduling behavior", () => {
     assert.equal(accountQuotaRefreshNoticeKey(false), "path.quota.refreshNoCache");
     assert.equal(accountQuotaRefreshNoticeKey(true), "path.quota.refreshFallback");
   });
+
+  it("keeps the native slot as an account auto-refresh target (dedup happens in the leaf quota store)", async () => {
+    const refreshedAccounts: string[] = [];
+    const capabilities: Record<string, AdapterCapabilitySummary> = {
+      "codex-cli": { modelOverride: true, supportedModelProtocols: [], quotaMode: "offline", supportsOfflineQuota: true },
+    };
+    const accounts: HarnessAccountSummary[] = [
+      makeAccount({
+        id: "native-codex-cli",
+        targetId: "codex-cli",
+        isNative: true,
+        label: "本机原生",
+        accountLabel: undefined,
+        quota: {
+          scope: "account",
+          scopeId: "native-codex-cli",
+          state: "ok",
+          source: "adapter-query",
+          checkedAt: "2026-12-16T00:00:00.000Z",
+        },
+      }),
+      makeAccount({
+        id: "acc-codex",
+        targetId: "codex-cli",
+        quota: {
+          scope: "account",
+          scopeId: "acc-codex",
+          state: "ok",
+          source: "adapter-query",
+          checkedAt: "2026-12-16T00:00:00.000Z",
+        },
+      }),
+    ];
+    const targets = buildPathAutoQuotaTargets({
+      accounts,
+      harnesses: [{ id: "h-codex", targetId: "codex-cli" }],
+      harnessQuotasById: new Map(),
+      adapterCapabilities: capabilities,
+      refreshAccount: async (id) => {
+        refreshedAccounts.push(id);
+        return "2026-12-16T00:01:00.000Z";
+      },
+      refreshHarness: async () => "2026-12-16T00:01:00.000Z",
+    });
+    assert.deepEqual(
+      targets.map((t) => t.key),
+      ["account:native-codex-cli", "account:acc-codex", "harness:h-codex"],
+      "native slot must stay in account auto-refresh targets",
+    );
+    const nativeTarget = targets.find((t) => t.key === "account:native-codex-cli");
+    assert.ok(nativeTarget);
+    await nativeTarget.refresh();
+    assert.deepEqual(refreshedAccounts, ["native-codex-cli"]);
+  });
+
+  it("auto-refreshes the native account slot when every harness degrades to full isolation (nativeExtensions: false)", async () => {
+    const refreshedAccounts: string[] = [];
+    const capabilities: Record<string, AdapterCapabilitySummary> = {
+      "codex-cli": { modelOverride: true, supportedModelProtocols: [], quotaMode: "offline", supportsOfflineQuota: true },
+    };
+    const accounts: HarnessAccountSummary[] = [
+      makeAccount({
+        id: "native-codex-cli",
+        targetId: "codex-cli",
+        isNative: true,
+        label: "本机原生",
+        accountLabel: undefined,
+        quota: {
+          scope: "account",
+          scopeId: "native-codex-cli",
+          state: "exhausted",
+          source: "adapter-query",
+          checkedAt: "2026-12-16T00:00:00.000Z",
+          resetsAt: "2026-12-16T00:03:00.000Z",
+        },
+      }),
+    ];
+    const targets = buildPathAutoQuotaTargets({
+      accounts,
+      harnesses: [{ id: "h-codex", targetId: "codex-cli", nativeExtensions: false }],
+      harnessQuotasById: new Map(),
+      adapterCapabilities: capabilities,
+      refreshAccount: async (id) => {
+        refreshedAccounts.push(id);
+        return "2026-12-16T00:05:00.000Z";
+      },
+      refreshHarness: async () => "2026-12-16T00:05:00.000Z",
+    });
+    const nativeTarget = targets.find((t) => t.key === "account:native-codex-cli");
+    assert.ok(nativeTarget, "native account target must exist under full isolation");
+    assert.equal(nativeTarget.tier, "offline");
+    assert.equal(nativeTarget.resetsAt, "2026-12-16T00:03:00.000Z");
+    await nativeTarget.refresh();
+    assert.deepEqual(refreshedAccounts, ["native-codex-cli"]);
+  });
 });

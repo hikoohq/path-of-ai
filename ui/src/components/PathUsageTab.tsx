@@ -3,6 +3,7 @@ import type { HarnessAccountSummary } from "@hikoo-core/ai-law-contracts";
 import {
   accountQuotaToDisplaySnapshot,
   Button,
+  formatHarnessAccountDisplayLabel,
   hasVisibleQuota,
   QuotaInlineBadge,
   QuotaMetricGrid,
@@ -34,11 +35,12 @@ export interface PathUsageTabProps {
   onStatus: (text: string, isError?: boolean) => void;
 }
 
-function accountDisplayName(acc: HarnessAccountSummary): string {
+export function accountDisplayName(acc: HarnessAccountSummary): string {
+  if (acc.isNative === true) return formatHarnessAccountDisplayLabel(acc);
   const label = acc.label?.trim();
   const detail = acc.accountLabel?.trim();
   if (label && detail && detail !== label) return `${label} (${detail})`;
-  return label || detail || acc.id;
+  return label || detail || formatHarnessAccountDisplayLabel(acc);
 }
 
 export function PathUsageTab({ active, ...rest }: PathUsageTabProps) {
@@ -181,6 +183,11 @@ function PathUsageTabBody({
                           {acc.rank ? `#${acc.rank} ` : ""}
                           {name}
                         </span>
+                      )}
+                      {acc.isNative === true && (
+                        <StatusBadge tone="info">
+                          {pt("path.account.nativeBadge")}
+                        </StatusBadge>
                       )}
                       <StatusBadge tone="idle" plain>
                         {engineName}

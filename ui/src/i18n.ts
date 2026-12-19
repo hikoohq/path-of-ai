@@ -265,6 +265,15 @@ const PATH_MESSAGES = {
   },
   "path.field.gatewayPlaceholder": { "zh-CN": "请选择模型网关…", en: "Choose a model gateway…" },
   "path.account.addBtn": { "zh-CN": "+ 新增账号", en: "+ Add Account" },
+  "path.account.nativeBadge": { "zh-CN": "内置", en: "Built-in" },
+  "path.account.nativeReadonlyNote": {
+    "zh-CN": "本机原生为内置只读槽位：由本机 CLI 直接管理登录态，Hikoo 仅只读复用，不提供删除、改名或退出操作。",
+    en: "The local native sign-in is a built-in read-only slot managed by your CLI; Hikoo only reuses it read-only and never deletes, renames, or signs it out.",
+  },
+  "path.entrance.noteAccountNative": {
+    "zh-CN": "当前固定使用本机原生账号槽位，直接沿用本机原生登录态与配置，可打开终端或原生桌面端。",
+    en: "Pinned to the local native account slot; uses your local CLI sign-in and config directly. Open a terminal or the native desktop app.",
+  },
   "path.account.refreshBtn": { "zh-CN": "刷新状态", en: "Refresh Status" },
   "path.account.manageBtn": { "zh-CN": "管理基类 Harness 账号 ↗", en: "Manage Base Harness Accounts ↗" },
   "path.account.usedByShort": { "zh-CN": "{count} 个身份", en: { one: "{count} identity", other: "{count} identities" } },
