@@ -10,6 +10,14 @@ import {
   type AutoQuotaRefreshTarget,
 } from "@hikoo-core/ai-weaver-ui/react";
 
+/**
+ * Picks the honest notice for a quota refresh that yielded no fresh snapshot:
+ * only mention the retained cache when the account actually had one.
+ */
+export function accountQuotaRefreshNoticeKey(hadCachedQuota: boolean): "path.quota.refreshFallback" | "path.quota.refreshNoCache" {
+  return hadCachedQuota ? "path.quota.refreshFallback" : "path.quota.refreshNoCache";
+}
+
 export function buildPathAutoQuotaTargets(input: {
   accounts: readonly HarnessAccountSummary[];
   harnesses?: readonly { id: string; targetId: string }[];

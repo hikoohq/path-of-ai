@@ -651,6 +651,15 @@ const PATH_MESSAGES = {
   "path.usage.quotaBandCount": { "zh-CN": "{count} 个有配额账号", en: "{count} accounts with quota" },
   "path.usage.jumpAccountTitle": { "zh-CN": "前往「身份」查看 {name} 的账号配置", en: "Manage {name} in Identities" },
   "path.usage.refreshQuotaTitle": { "zh-CN": "手动刷新 {name} 的配额状态", en: "Refresh quota for {name}" },
+
+  "path.quota.refreshFallback": {
+    "zh-CN": "未取得最新额度，已保留上次缓存。",
+    en: "Latest quota could not be fetched; showing the last cached data.",
+  },
+  "path.quota.refreshNoCache": {
+    "zh-CN": "暂未获取到额度记录，请发起一次对话或稍后再试。",
+    en: "No quota data available yet. Start a conversation or try again later.",
+  },
 } satisfies MessageBundle;
 
 i18n.register(PATH_MESSAGES);

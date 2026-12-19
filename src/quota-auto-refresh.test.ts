@@ -6,7 +6,7 @@ import type {
   UnifiedQuotaSnapshot,
 } from "@hikoo-core/ai-law-contracts";
 import { createAutoQuotaScheduler } from "@hikoo-core/ai-weaver-ui/react";
-import { buildPathAutoQuotaTargets } from "./quota-auto-refresh.js";
+import { accountQuotaRefreshNoticeKey, buildPathAutoQuotaTargets } from "./quota-auto-refresh.js";
 
 function makeAccount(overrides: Partial<HarnessAccountSummary>): HarnessAccountSummary {
   return {
@@ -169,5 +169,10 @@ describe("Path of AI quota auto-refresh targets & scheduling behavior", () => {
     await advance(30_000);
     assert.deepEqual(refreshedAccounts, ["acc-codex"]);
     scheduler.dispose();
+  });
+
+  it("picks the no-cache notice only when the account never had a cached quota snapshot", () => {
+    assert.equal(accountQuotaRefreshNoticeKey(false), "path.quota.refreshNoCache");
+    assert.equal(accountQuotaRefreshNoticeKey(true), "path.quota.refreshFallback");
   });
 });

@@ -25,7 +25,8 @@ import {
   useUiBridge,
   useUiEvent,
 } from "@hikoo-core/ai-weaver-ui/react";
-import { buildPathAutoQuotaTargets } from "../../src/quota-auto-refresh.js";
+import { pt } from "./i18n.js";
+import { accountQuotaRefreshNoticeKey, buildPathAutoQuotaTargets } from "../../src/quota-auto-refresh.js";
 
 export interface UseHarnessAccountsOptions {
   active?: boolean;
@@ -259,7 +260,8 @@ export function useHarnessAccounts(
   const refreshAccountQuota = useCallback(
     async (accountId: string): Promise<UnifiedQuotaSnapshot | null> => {
       if (!bridge || refreshingQuotaRef.current) return null;
-      const prevCheckedAt = accountsById.get(accountId)?.quota?.checkedAt ?? null;
+      const prevQuota = accountsById.get(accountId)?.quota ?? null;
+      const prevCheckedAt = prevQuota?.checkedAt ?? null;
       refreshingQuotaRef.current = accountId;
       setRefreshingQuotaId(accountId);
       try {
@@ -274,7 +276,7 @@ export function useHarnessAccounts(
         if (isFreshValidQuotaSnapshot(snap, prevCheckedAt)) {
           autoQuota.markRefreshed(`account:${accountId}`);
         } else if (mountedRef.current && (!snap || snap.stale || snap.errorKind)) {
-          setStatus("未取得最新额度，已保留上次缓存。", true);
+          setStatus(pt(accountQuotaRefreshNoticeKey(Boolean(prevQuota) || Boolean(snap))), true);
         }
         return snap;
       } catch (error) {
