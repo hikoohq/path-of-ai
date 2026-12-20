@@ -644,8 +644,8 @@ const PATH_MESSAGES = {
 
   "path.usage.title": { "zh-CN": "身份用量", en: "Identity Usage" },
   "path.usage.subtitle": {
-    "zh-CN": "聚焦身份与官方账号池的 Token 消耗及配额状态（按身份、账号或引擎拆解，订阅账号不估算美元费用）；API 网关账单与成本请看「网关 → 网关用量与诊断」，全站跨来源总账请前往主应用「全站用量总账」。",
-    en: "Focuses on identity & official account pool token usage and quotas (by identity, account, or engine; subscriptions excluded from USD). View API gateway billing in Gateway → Gateway Usage, or all-source totals in Global Usage Ledger.",
+    "zh-CN": "聚焦身份与官方账号池的 Token 消耗、5h/7d 周期额度消耗及等效 API 费用（订阅账号按 API 参考价折算，不代表实际扣款）；API 网关账单与成本请看「网关 → 网关用量与诊断」，全站跨来源总账请前往主应用「全站用量总账」。",
+    en: "Focuses on identity & official account pool tokens, 5h/7d cycle quota consumption, and API-equivalent cost estimates (subscriptions use API reference rates; not actual billing). View API gateway billing in Gateway → Gateway Usage, or all-source totals in Global Usage Ledger.",
   },
   "path.usage.openGlobal": { "zh-CN": "全站用量总账 ↗", en: "Global Usage Ledger ↗" },
   "path.usage.openGlobalTitle": {
