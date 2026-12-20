@@ -33,7 +33,7 @@ import {
 import { CliWorkbench } from "@hikoo-core/ai-weaver-ui/terminal";
 import { pt } from "./i18n.js";
 import { buildIdentityMoreActions } from "../../src/identity-actions.js";
-import type { IdentityCatalog } from "./identity-model.js";
+import { refKey, type IdentityCatalog, type IdentityItem } from "./identity-model.js";
 import { PathUsageTab } from "./components/PathUsageTab.js";
 
 type PathTabId = "identities" | "harness" | "usage" | "cli-workbench" | "settings";
@@ -411,7 +411,22 @@ function IdentityAppInner() {
               }
               onLaunched={handleIdentityLaunched}
               onUserSelect={clearPendingFocus}
-              onChanged={() => {
+              onChanged={(change) => {
+                if (change?.savedIdentity) {
+                  const saved = change.savedIdentity as unknown as IdentityItem;
+                  const savedKey = refKey(saved.ref);
+                  catalogSeqRef.current += 1;
+                  setCatalog((prev) => {
+                    const next: IdentityCatalog = {
+                      ...prev,
+                      identities: prev.identities.map((entry) => (refKey(entry.ref) === savedKey ? saved : entry)),
+                    };
+                    catalogRef.current = next;
+                    return next;
+                  });
+                  setLastSync(new Date());
+                  return;
+                }
                 void refreshSummary();
                 setHarnessRefreshKey((n) => n + 1);
               }}
