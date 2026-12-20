@@ -376,6 +376,13 @@ export function useIdentityController() {
       scheduleRefresh();
       return;
     }
+    if (
+      payload?.kind === "identity" &&
+      payload.id &&
+      consumeSelfToken(selfTagEventsRef.current, `identity:${payload.id}`)
+    ) {
+      return;
+    }
     if (payload?.kind && !RELEVANT_OPENDATA_KINDS.has(payload.kind)) return;
     scheduleRefresh();
   });
@@ -449,7 +456,9 @@ export function useIdentityController() {
         ? submittedDraft.draftUserTags.length > 0
         : isIdentityUserTagsDirty(submittedDraft, target);
       const tokenKey = id ? `user-tags:identity:${id}` : "";
+      const identityTokenKey = !wasCreating && id ? `identity:${id}` : "";
       if (includeTags && tokenKey) markSelfToken(selfTagEventsRef.current, tokenKey);
+      if (identityTokenKey) markSelfToken(selfTagEventsRef.current, identityTokenKey);
       let saved: IdentityItem;
       try {
         saved = await bridge.invoke<IdentityItem>("identities.save", {
@@ -460,6 +469,7 @@ export function useIdentityController() {
         });
       } catch (err) {
         if (includeTags && tokenKey) consumeSelfToken(selfTagEventsRef.current, tokenKey);
+        if (identityTokenKey) consumeSelfToken(selfTagEventsRef.current, identityTokenKey);
         throw err;
       }
       if (!stillActive()) {
@@ -487,7 +497,6 @@ export function useIdentityController() {
           identities: prev.identities.map((entry) => (refKey(entry.ref) === entityKey ? saved : entry)),
         }));
         setDraftChangeToken((n) => n + 1);
-        void refresh();
       }
       setSaveGen((n) => n + 1);
       setActionNotice({ tone: "ok", text: pt("path.status.savedDoc") });
