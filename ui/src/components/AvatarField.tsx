@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
+  ActionableErrorNotice,
   AvatarBadge,
   Button,
   Field,
@@ -11,7 +12,7 @@ import {
   type AvatarBadgeTone,
 } from "@hikoo-core/ai-weaver-ui/react";
 import { pt } from "../i18n.js";
-import { errorText } from "../identity-model.js";
+import { domainErrorOverrides } from "../identity-model.js";
 
 interface AvatarFieldProps {
   id: string;
@@ -37,7 +38,7 @@ export function AvatarField({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const mountedRef = useRef(true);
   const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<unknown>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -77,7 +78,7 @@ export function AvatarField({
       }
     } catch (err) {
       if (!mountedRef.current) return;
-      setUploadError(errorText(err));
+      setUploadError(err);
     } finally {
       if (mountedRef.current) {
         setUploading(false);
@@ -140,7 +141,9 @@ export function AvatarField({
             }}
           />
           {invalidUri && <Notice tone="warn" text={pt("path.avatar.invalidUri")} />}
-          {uploadError && <Notice tone="error" text={uploadError} />}
+          {uploadError != null && (
+            <ActionableErrorNotice error={uploadError} overrides={domainErrorOverrides()} />
+          )}
         </div>
       </div>
     </Field>

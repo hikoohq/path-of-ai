@@ -1,12 +1,12 @@
 import { useEffect, useId, useState } from "react";
-import { Button, Field, LightDialog, Notice, useUiLocale } from "@hikoo-core/ai-weaver-ui/react";
+import { ActionableErrorNotice, Button, Field, LightDialog, Notice, useUiLocale } from "@hikoo-core/ai-weaver-ui/react";
 import { pt } from "../i18n.js";
-import type { IdentityItem } from "../identity-model.js";
+import { domainErrorOverrides, type IdentityItem } from "../identity-model.js";
 
 export interface CopyIdentityDrawerProps {
   target: IdentityItem | null;
   busy: boolean;
-  error: string | null;
+  error: unknown;
   onClose: () => void;
   onSubmit: (newId: string, name: string) => void;
 }
@@ -94,9 +94,9 @@ export function CopyIdentityDrawer({
                 />
               </Field>
             </div>
-            {error && (
+            {error != null && error !== "" && (
               <div className="path-drawer-error" role="alert">
-                <Notice tone="error" text={error} />
+                <ActionableErrorNotice error={error} overrides={domainErrorOverrides()} />
               </div>
             )}
           </form>
@@ -109,7 +109,7 @@ export function CopyIdentityDrawer({
 export interface RemoveIdentityDrawerProps {
   target: IdentityItem | null;
   busy: boolean;
-  error: string | null;
+  error: unknown;
   onClose: () => void;
   onSubmit: (removeBrowsers: boolean) => void;
 }
@@ -181,9 +181,9 @@ export function RemoveIdentityDrawer({
               />
               <span>{pt("path.drawer.removeBrowsers")}</span>
             </label>
-            {error && (
+            {error != null && error !== "" && (
               <div className="path-drawer-error" role="alert">
-                <Notice tone="error" text={error} />
+                <ActionableErrorNotice error={error} overrides={domainErrorOverrides()} />
               </div>
             )}
           </form>

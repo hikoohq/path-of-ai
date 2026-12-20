@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { HarnessNativeAssetsResult } from "@hikoo-core/ai-law-contracts";
 import {
+  ActionableErrorNotice,
   Button,
   ConfigSectionCard,
   Notice,
@@ -10,7 +11,7 @@ import {
   useUiLocale,
 } from "@hikoo-core/ai-weaver-ui/react";
 import { pt } from "../i18n.js";
-import { errorText } from "../identity-model.js";
+import { domainErrorOverrides } from "../identity-model.js";
 
 export interface NativeHarnessSectionProps {
   harnessId: string;
@@ -41,7 +42,9 @@ export function NativeHarnessSection({
   const [loading, setLoading] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ tone: "ok" | "warn" | "error" | "info"; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ tone: "ok" | "warn" | "info"; text: string } | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [syncError, setSyncError] = useState<unknown>(null);
   const seqRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -50,6 +53,7 @@ export function NativeHarnessSection({
     setLoading(true);
     setUnavailable(false);
     setLoadFailed(false);
+    setLoadError(null);
     try {
       const res = await bridge.invoke<HarnessNativeAssetsResult>("harnesses.nativeAssets", { id: harnessId });
       if (seq !== seqRef.current) return;
@@ -62,7 +66,7 @@ export function NativeHarnessSection({
       } else {
         setData(null);
         setLoadFailed(true);
-        setNotice({ tone: "warn", text: errorText(err) });
+        setLoadError(err);
       }
     } finally {
       if (seq === seqRef.current) setLoading(false);
@@ -72,6 +76,8 @@ export function NativeHarnessSection({
   useEffect(() => {
     setData(null);
     setNotice(null);
+    setLoadError(null);
+    setSyncError(null);
     setLoadFailed(false);
     void load();
   }, [load]);
@@ -102,13 +108,14 @@ export function NativeHarnessSection({
     if (!bridge || busyKey) return;
     setBusyKey("sync");
     setNotice(null);
+    setSyncError(null);
     try {
       const res = await bridge.invoke<HarnessNativeAssetsResult>("harnesses.syncNativeAssets", { id: harnessId });
       if (res && typeof res === "object") setData(res);
       setNotice({ tone: "ok", text: pt("path.native.synced", { label: harnessLabel }) });
       onChanged?.();
     } catch (err) {
-      setNotice({ tone: "error", text: errorText(err) });
+      setSyncError(err);
     } finally {
       setBusyKey(null);
     }
@@ -181,6 +188,20 @@ export function NativeHarnessSection({
         </label>
 
         {notice && <Notice tone={notice.tone} text={notice.text} />}
+        {loadError != null && (
+          <ActionableErrorNotice
+            error={loadError}
+            overrides={domainErrorOverrides()}
+            onRetry={() => void load()}
+          />
+        )}
+        {syncError != null && (
+          <ActionableErrorNotice
+            error={syncError}
+            overrides={domainErrorOverrides()}
+            onRetry={() => void handleSync()}
+          />
+        )}
         {warnings.length > 0 && <Notice tone="warn" text={warnings.join("; ")} />}
 
         <div className="path-native-summary-grid">

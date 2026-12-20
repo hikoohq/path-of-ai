@@ -66,6 +66,7 @@ export interface NoticeMessage {
   tone: NoticeTone;
   title?: string;
   text: string;
+  error?: unknown;
 }
 
 export interface IdentityDraft {
@@ -151,7 +152,7 @@ export const PROTOCOL_LABELS: Record<GatewayProtocol, string> = {
   "anthropic-messages": "Anthropic Messages",
 };
 
-function domainErrorOverrides(): VortexErrorOverrides {
+export function domainErrorOverrides(): VortexErrorOverrides {
   return {
     IDENTITY_LOGIN_UNSUPPORTED: pt("path.err.IDENTITY_LOGIN_UNSUPPORTED"),
     LOGIN_REQUIRED: pt("path.err.LOGIN_REQUIRED"),

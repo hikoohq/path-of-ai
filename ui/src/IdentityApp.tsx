@@ -15,9 +15,10 @@ import {
   PaperToastProvider,
   ProgressiveGuidePanel,
   StandaloneSettingsPanel,
-  StatusBar,
+  SubPageShell,
   useHostSurface,
   usePaperToast,
+  usePersistedSubView,
   useProgressiveGuideState,
   useUiBridge,
   useUiEvent,
@@ -37,6 +38,9 @@ import { refKey, type IdentityCatalog, type IdentityItem } from "./identity-mode
 import { PathUsageTab } from "./components/PathUsageTab.js";
 
 type PathTabId = "identities" | "harness" | "usage" | "cli-workbench" | "settings";
+type PathMarketView = "none" | "identities" | "harness";
+const PATH_TABS: readonly PathTabId[] = ["identities", "harness", "usage", "cli-workbench", "settings"];
+const PATH_MARKET_VIEWS: readonly PathMarketView[] = ["none", "identities", "harness"];
 
 const EMPTY_CATALOG: IdentityCatalog = {
   identities: [],
@@ -66,18 +70,16 @@ function IdentityAppInner() {
   const surface = useHostSurface();
   const toast = usePaperToast();
 
-  const [tab, setTab] = useState<PathTabId>("identities");
+  const [tab, setTab] = usePersistedSubView<PathTabId>("hikoo.subview.path.tab", PATH_TABS, "identities");
   const [catalog, setCatalog] = useState<IdentityCatalog>(EMPTY_CATALOG);
   const [lastSync, setLastSync] = useState<Date | null>(null);
-  const [statusMessage, setStatusMessage] = useState("");
-  const [statusIsError, setStatusIsError] = useState(false);
 
   const [workbenchRefreshKey, setWorkbenchRefreshKey] = useState(0);
   const [harnessRefreshKey, setHarnessRefreshKey] = useState(0);
   const [usageRefreshSeq, setUsageRefreshSeq] = useState(0);
   const [workbenchFocus, setWorkbenchFocus] = useState<IdentityWorkbenchFocusRequest | null>(null);
   const [harnessFocus, setHarnessFocus] = useState<HarnessManagerFocusRequest | null>(null);
-  const [marketOpen, setMarketOpen] = useState<"identities" | "harness" | null>(null);
+  const [marketOpen, setMarketOpen] = usePersistedSubView<PathMarketView>("hikoo.subview.path.market", PATH_MARKET_VIEWS, "none");
   const [cliRunningCount, setCliRunningCount] = useState(0);
   const [cliFocusTerminalId, setCliFocusTerminalId] = useState<string | null>(null);
 
@@ -92,14 +94,10 @@ function IdentityAppInner() {
   } | null>(null);
 
   const setStatus = useCallback((text: string, isError = false) => {
-    setStatusMessage(text);
-    setStatusIsError(isError);
-  }, []);
-
-  useEffect(() => {
-    setStatusMessage("");
-    setStatusIsError(false);
-  }, [locale]);
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    toast.push({ tone: isError ? "error" : "info", text: trimmed });
+  }, [toast]);
 
   const refreshSummary = useCallback(async (): Promise<IdentityCatalog | null> => {
     if (!bridge) return null;
@@ -127,10 +125,10 @@ function IdentityAppInner() {
 
   const focusWorkbench = useCallback((ref: CoreIdentityRef, baseSubTab?: BaseHarnessSubTab) => {
     pendingFocusRef.current = null;
-    setMarketOpen(null);
+    setMarketOpen("none");
     setTab("identities");
     setWorkbenchFocus({ seq: ++focusSeqRef.current, ref, ...(baseSubTab ? { baseSubTab } : {}) });
-  }, []);
+  }, [setMarketOpen, setTab]);
 
   const openLocalIdentity = useCallback(
     (identityId: string) => {
@@ -142,21 +140,21 @@ function IdentityAppInner() {
 
   const focusWorkbenchScan = useCallback((returnPageId?: ShellFocusPayload["returnPageId"]) => {
     pendingFocusRef.current = null;
-    setMarketOpen(null);
+    setMarketOpen("none");
     setTab("identities");
     setWorkbenchFocus({
       seq: ++focusSeqRef.current,
       scan: true,
       ...(returnPageId ? { returnPageId } : {}),
     });
-  }, []);
+  }, [setMarketOpen, setTab]);
 
   useUiEvent<ShellFocusPayload>("shell.focus", (focus) => {
     if (!focus) return;
     if (focus.tab === "harness") {
       clearPendingFocus();
       setTab("harness");
-      setMarketOpen(null);
+      setMarketOpen("none");
       setHarnessRefreshKey((n) => n + 1);
       if (focus.action === "scan" || focus.itemId || focus.returnPageId) {
         setHarnessFocus({
@@ -174,7 +172,7 @@ function IdentityAppInner() {
     }
     if (focus.tab === "usage") {
       clearPendingFocus();
-      setMarketOpen(null);
+      setMarketOpen("none");
       setTab("usage");
       setUsageRefreshSeq((n) => n + 1);
       return;
@@ -182,12 +180,12 @@ function IdentityAppInner() {
     if (focus.tab === "identities" && !focus.itemId) {
       clearPendingFocus();
       setTab("identities");
-      setMarketOpen(null);
+      setMarketOpen("none");
       return;
     }
     if (focus.tab === "cli-workbench" && surface === "standalone") {
       clearPendingFocus();
-      setMarketOpen(null);
+      setMarketOpen("none");
       setTab("cli-workbench");
       if (focus.itemId) setCliFocusTerminalId(focus.itemId);
       return;
@@ -210,6 +208,7 @@ function IdentityAppInner() {
       // switch to identities, refresh once, and replay only the latest focus request.
       const reqSeq = ++focusSeqRef.current;
       pendingFocusRef.current = { seq: reqSeq, itemId: targetId, baseSubTab };
+      setMarketOpen("none");
       setTab("identities");
       setWorkbenchRefreshKey((n) => n + 1);
       void refreshSummary().then((fresh) => {
@@ -221,9 +220,7 @@ function IdentityAppInner() {
         } else if (latest.harnesses.some((h) => h.id === targetId)) {
           focusWorkbench({ harness: targetId }, baseSubTab);
         } else {
-          const msg = pt("path.focus.notFound", { id: targetId });
-          setStatus(msg, true);
-          toast.push({ tone: "warn", text: msg });
+          toast.push({ tone: "warn", text: pt("path.focus.notFound", { id: targetId }) });
         }
       });
     }
@@ -250,9 +247,8 @@ function IdentityAppInner() {
       const next = nextId as PathTabId;
       if (next === tab) return;
       clearPendingFocus();
-      setMarketOpen(null);
+      setMarketOpen("none");
       setTab(next);
-      setStatus("");
       if (next === "identities") {
         void refreshSummary();
         setWorkbenchRefreshKey((n) => n + 1);
@@ -263,7 +259,7 @@ function IdentityAppInner() {
         setUsageRefreshSeq((n) => n + 1);
       }
     },
-    [clearPendingFocus, refreshSummary, setStatus, tab],
+    [clearPendingFocus, refreshSummary, setMarketOpen, setTab, tab],
   );
 
   const handleIdentityLaunched = useCallback(
@@ -321,82 +317,28 @@ function IdentityAppInner() {
       allowedTypes: ["identity"],
       returnPageId: "plugin-hikoo-path-of-ai",
       onFallback: () => {
-        const msg = pt("path.publish.overlayUnavailable");
-        setStatus(msg, true);
-        toast.push({ tone: "warn", text: msg });
+        toast.push({ tone: "warn", text: pt("path.publish.overlayUnavailable") });
       },
     });
-  }, [bridge, setStatus, surface, toast]);
+  }, [bridge, surface, toast]);
 
   const tabs: PaperTabItem[] = [
     {
       id: "identities",
       label: pt("path.tab.identities"),
       icon: <svg className="icon" aria-hidden="true"><use href="#i-id-card" /></svg>,
-      content: marketOpen === "identities" ? (
-        <div className="path-market-source">
-          <MarketPanel
-            bookmark="identity"
-            active={tab === "identities" && marketOpen === "identities"}
-            surface={surface}
-            onBack={() => setMarketOpen(null)}
-            backLabel={pt("path.identity.backToList")}
-            onInstalled={async () => {
-              const refreshed = await refreshSummary();
-              setWorkbenchRefreshKey((n) => n + 1);
-              if (!refreshed) {
-                const warn = pt("path.market.refreshWarn");
-                setStatus(warn, true);
-                toast.push({ tone: "warn", text: warn });
-              }
-            }}
-            onViewLocal={(target) => {
-              if (target.kind === "identity") openLocalIdentity(target.id);
-            }}
-            onUninstallLocal={
-              bridge
-                ? async (target, uninstallOptions) => {
-                    if (target.kind !== "identity") return;
-                    await bridge.invoke("market.uninstall", {
-                      type: "identity_template",
-                      localId: target.id,
-                      removeBrowsers: Boolean(uninstallOptions?.removeBrowsers),
-                    });
-                    const refreshed = await refreshSummary();
-                    setWorkbenchRefreshKey((n) => n + 1);
-                    if (!refreshed) {
-                      const warn = pt("path.market.refreshWarn");
-                      setStatus(warn, true);
-                      toast.push({ tone: "warn", text: warn });
-                    }
-                  }
-                : undefined
-            }
-            renderPostInstallActions={(pkg) =>
-              pkg.targets
-                .filter((t) => t.kind === "identity")
-                .map((t) => (
-                  <Button
-                    key={`path-local-${t.id}`}
-                    size="small"
-                    variant="primary"
-                    onClick={() => openLocalIdentity(t.id)}
-                  >
-                    {pt("path.market.configureLocal")}
-                  </Button>
-                ))
-            }
-          />
-        </div>
-      ) : (
+      content: (
         <div className="paper-scroll-body path-panel-body path-panel-body--workbench">
           <div className="sp-instrument path-instrument">
             <IdentityWorkbench
               surface={surface}
-              active={tab === "identities"}
+              active={tab === "identities" && marketOpen === "none"}
               focusRequest={workbenchFocus}
               refreshKey={workbenchRefreshKey}
-              onOpenMarket={() => setMarketOpen("identities")}
+              onOpenMarket={() => {
+                setTab("identities");
+                setMarketOpen("identities");
+              }}
               onOpenPublish={surface === "embedded" ? handleOpenPublish : undefined}
               getIdentityMoreActions={(item) =>
                 buildIdentityMoreActions({
@@ -439,76 +381,17 @@ function IdentityAppInner() {
       id: "harness",
       label: pt("path.tab.harness"),
       icon: <svg className="icon" aria-hidden="true"><use href="#i-monitor" /></svg>,
-      content: marketOpen === "harness" ? (
-        <div className="path-market-source">
-          <MarketPanel
-            bookmark="harness"
-            active={tab === "harness" && marketOpen === "harness"}
-            surface={surface}
-            onBack={() => setMarketOpen(null)}
-            backLabel={pt("path.harness.backToList")}
-            onInstalled={async (result) => {
-              const release = result.target.pluginRelease;
-              if (!release) throw new Error(pt("path.harness.missingPluginReceipt"));
-              const refreshed = await refreshSummary();
-              setHarnessRefreshKey((n) => n + 1);
-              setWorkbenchRefreshKey((n) => n + 1);
-              if (!refreshed) {
-                const warn = pt("path.market.refreshWarn");
-                setStatus(warn, true);
-                toast.push({ tone: "warn", text: warn });
-              }
-            }}
-            onViewLocal={() => {
-              setMarketOpen(null);
-              setHarnessRefreshKey((n) => n + 1);
-              setWorkbenchRefreshKey((n) => n + 1);
-            }}
-            onUninstallLocal={
-              bridge
-                ? async (target) => {
-                    if (target.kind !== "plugin") return;
-                    await bridge.invoke("market.plugin.uninstall", {
-                      pluginId: target.id,
-                      expectedType: "harness_adapter",
-                    });
-                    const refreshed = await refreshSummary();
-                    setHarnessRefreshKey((n) => n + 1);
-                    setWorkbenchRefreshKey((n) => n + 1);
-                    if (!refreshed) {
-                      const warn = pt("path.market.refreshWarn");
-                      setStatus(warn, true);
-                      toast.push({ tone: "warn", text: warn });
-                    }
-                  }
-                : undefined
-            }
-            renderPostInstallActions={(pkg) =>
-              pkg.type === "harness_adapter" ? (
-                <Button
-                  size="small"
-                  variant="primary"
-                  onClick={() => {
-                    setMarketOpen(null);
-                    setHarnessRefreshKey((n) => n + 1);
-                    setWorkbenchRefreshKey((n) => n + 1);
-                    setHarnessFocus({ seq: ++focusSeqRef.current, scan: true });
-                  }}
-                >
-                  {pt("path.harness.postInstallScan")}
-                </Button>
-              ) : null
-            }
-          />
-        </div>
-      ) : (
+      content: (
         <div className="paper-scroll-body path-panel-body path-panel-body--workbench">
           <div className="sp-instrument path-instrument">
             <HarnessManagerPanel
-              active={tab === "harness"}
+              active={tab === "harness" && marketOpen === "none"}
               focusRequest={harnessFocus}
               refreshKey={harnessRefreshKey}
-              onOpenMarket={() => setMarketOpen("harness")}
+              onOpenMarket={() => {
+                setTab("harness");
+                setMarketOpen("harness");
+              }}
               onChanged={() => {
                 void refreshSummary();
                 setWorkbenchRefreshKey((n) => n + 1);
@@ -629,52 +512,133 @@ function IdentityAppInner() {
     ),
   }));
 
-  const effectiveStatusMessage =
-    statusMessage || (catalog.issues.length > 0 ? pt("path.status.readIssues", { count: catalog.issues.length }) : "");
-  const effectiveStatusIsError = statusMessage ? statusIsError : catalog.issues.length > 0;
-
   return (
     <>
       <main className="path-root" id="path-page" data-dialog-inert-root="">
-        <PaperTabs
-          className="path-tabgroup"
-          ariaLabel={pt("path.app.nav")}
-          tabs={tabsWithGuide}
-          activeId={tab}
-          onChange={handleTabChange}
-          trailing={<GuideTriggerButton open={guide.open} onToggle={guide.toggle} attention={pathEmpty} />}
-        />
-        {marketOpen !== tab && tab !== "cli-workbench" && (
-          <div className="path-statusbar-wrap">
-            <StatusBar
-              start={
-                <>
-                  <span>{pt("path.status.summary", { custom: counts.custom, defaults: counts.defaults })}</span>
-                  {counts.pendingSetup > 0 && (
-                    <span className="path-status-extra">
-                      {pt("path.status.pendingSetup", { count: counts.pendingSetup })}
-                    </span>
-                  )}
-                  {counts.issues > 0 && (
-                    <span className="path-status-extra sp-statusbar-warn">
-                      {pt("path.status.issues", { count: counts.issues })}
-                    </span>
-                  )}
-                  {effectiveStatusMessage && (
-                    <span
-                      className={effectiveStatusIsError ? "path-status-msg sp-statusbar-warn" : "path-status-msg"}
-                      title={effectiveStatusMessage}
-                    >
-                      {effectiveStatusMessage}
-                    </span>
-                  )}
-                </>
+        {marketOpen === "identities" ? (
+          <SubPageShell
+            className="path-market-subpage"
+            backLabel={pt("path.identity.backToList")}
+            onBack={() => setMarketOpen("none")}
+            title={pt("path.market.sourceIdentity")}
+          >
+            <MarketPanel
+              bookmark="identity"
+              active={marketOpen === "identities"}
+              surface={surface}
+              onInstalled={async () => {
+                const refreshed = await refreshSummary();
+                setWorkbenchRefreshKey((n) => n + 1);
+                if (!refreshed) {
+                  toast.push({ tone: "warn", text: pt("path.market.refreshWarn") });
+                }
+              }}
+              onViewLocal={(target) => {
+                if (target.kind === "identity") openLocalIdentity(target.id);
+              }}
+              onUninstallLocal={
+                bridge
+                  ? async (target, uninstallOptions) => {
+                      if (target.kind !== "identity") return;
+                      await bridge.invoke("market.uninstall", {
+                        type: "identity_template",
+                        localId: target.id,
+                        removeBrowsers: Boolean(uninstallOptions?.removeBrowsers),
+                      });
+                      const refreshed = await refreshSummary();
+                      setWorkbenchRefreshKey((n) => n + 1);
+                      if (!refreshed) {
+                        toast.push({ tone: "warn", text: pt("path.market.refreshWarn") });
+                      }
+                    }
+                  : undefined
               }
-              end={<span className="path-status-end">{pt("path.status.end")}</span>}
-              clock={lastSync}
-              clockLabel={pt("path.status.syncTime")}
+              renderPostInstallActions={(pkg) =>
+                pkg.targets
+                  .filter((t) => t.kind === "identity")
+                  .map((t) => (
+                    <Button
+                      key={`path-local-${t.id}`}
+                      size="small"
+                      variant="primary"
+                      onClick={() => openLocalIdentity(t.id)}
+                    >
+                      {pt("path.market.configureLocal")}
+                    </Button>
+                  ))
+              }
             />
-          </div>
+          </SubPageShell>
+        ) : marketOpen === "harness" ? (
+          <SubPageShell
+            className="path-market-subpage"
+            backLabel={pt("path.harness.backToList")}
+            onBack={() => setMarketOpen("none")}
+            title={pt("path.market.sourceHarness")}
+          >
+            <MarketPanel
+              bookmark="harness"
+              active={marketOpen === "harness"}
+              surface={surface}
+              onInstalled={async (result) => {
+                const release = result.target.pluginRelease;
+                if (!release) throw new Error(pt("path.harness.missingPluginReceipt"));
+                const refreshed = await refreshSummary();
+                setHarnessRefreshKey((n) => n + 1);
+                setWorkbenchRefreshKey((n) => n + 1);
+                if (!refreshed) {
+                  toast.push({ tone: "warn", text: pt("path.market.refreshWarn") });
+                }
+              }}
+              onViewLocal={() => {
+                setMarketOpen("none");
+                setHarnessRefreshKey((n) => n + 1);
+                setWorkbenchRefreshKey((n) => n + 1);
+              }}
+              onUninstallLocal={
+                bridge
+                  ? async (target) => {
+                      if (target.kind !== "plugin") return;
+                      await bridge.invoke("market.plugin.uninstall", {
+                        pluginId: target.id,
+                        expectedType: "harness_adapter",
+                      });
+                      const refreshed = await refreshSummary();
+                      setHarnessRefreshKey((n) => n + 1);
+                      setWorkbenchRefreshKey((n) => n + 1);
+                      if (!refreshed) {
+                        toast.push({ tone: "warn", text: pt("path.market.refreshWarn") });
+                      }
+                    }
+                  : undefined
+              }
+              renderPostInstallActions={(pkg) =>
+                pkg.type === "harness_adapter" ? (
+                  <Button
+                    size="small"
+                    variant="primary"
+                    onClick={() => {
+                      setMarketOpen("none");
+                      setHarnessRefreshKey((n) => n + 1);
+                      setWorkbenchRefreshKey((n) => n + 1);
+                      setHarnessFocus({ seq: ++focusSeqRef.current, scan: true });
+                    }}
+                  >
+                    {pt("path.harness.postInstallScan")}
+                  </Button>
+                ) : null
+              }
+            />
+          </SubPageShell>
+        ) : (
+          <PaperTabs
+            className="path-tabgroup"
+            ariaLabel={pt("path.app.nav")}
+            tabs={tabsWithGuide}
+            activeId={tab}
+            onChange={handleTabChange}
+            trailing={<GuideTriggerButton open={guide.open} onToggle={guide.toggle} attention={pathEmpty} />}
+          />
         )}
       </main>
     </>

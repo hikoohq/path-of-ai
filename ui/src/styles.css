@@ -101,25 +101,11 @@ body {
   min-height: 0;
 }
 
-.path-statusbar-wrap {
-  flex: none;
-  margin-inline: 2px;
-}
-
-.path-statusbar-wrap .sp-statusbar-group:first-child {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-.path-statusbar-wrap .sp-statusbar-group:last-child {
-  flex: none;
-}
-
-.path-status-msg {
-  min-width: 0;
+.path-market-subpage > .sp-subpage-body {
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: 0;
 }
 
 .path-inline-row {
@@ -369,13 +355,6 @@ body {
 
 .path-drawer-error:empty {
   display: none;
-}
-
-@media (max-width: 960px) {
-  .path-status-end,
-  .path-status-extra {
-    display: none;
-  }
 }
 
 @media (max-width: 760px) {

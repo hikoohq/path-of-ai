@@ -412,8 +412,11 @@ const PATH_MESSAGES = {
   "path.loginSource.native": { "zh-CN": "本机原装登录", en: "Native Harness login" },
 
   "path.market.configureLocal": { "zh-CN": "前往命途配置引擎", en: "Configure engine in Path" },
-  "path.identity.backToList": { "zh-CN": "← 返回身份", en: "← Back to Identities" },
-  "path.harness.backToList": { "zh-CN": "← 返回本机引擎", en: "← Back to Local Engines" },
+  "path.identity.backToList": { "zh-CN": "返回身份", en: "Back to Identities" },
+  "path.harness.backToList": { "zh-CN": "返回本机引擎", en: "Back to Local Engines" },
+  "path.validation.idRequired": { "zh-CN": "请填写身份标识（例如 architect）", en: "Enter an identity ID (e.g. architect)." },
+  "path.validation.harnessRequired": { "zh-CN": "请先选择一个本机引擎", en: "Select a local engine first." },
+  "path.validation.gatewayRequired": { "zh-CN": "请先选择一个模型网关，或切换为其他供能方式", en: "Select a gateway or choose another supply mode." },
   "path.harness.missingPluginReceipt": {
     "zh-CN": "引擎适配器回执缺少插件信息。",
     en: "The adapter installation receipt is missing plugin details.",
@@ -494,6 +497,7 @@ const PATH_MESSAGES = {
 
   "path.market.sourceAria": { "zh-CN": "AI 市集", en: "Market of AI" },
   "path.market.sourceIdentity": { "zh-CN": "身份模板市场", en: "Identity Template Market" },
+  "path.market.sourceHarness": { "zh-CN": "引擎插件市场", en: "Engine Adapter Market" },
   "path.market.sourceOfficial": { "zh-CN": "AI 市集", en: "Market of AI" },
   "path.market.title": { "zh-CN": "市场", en: "Market" },
   "path.market.sub": { "zh-CN": "浏览并安装市场的公开身份模板，支持版本锁定、更新追踪与情景评测。", en: "Browse and install public identity templates from Market of AI with pinned versions, update tracking, and evaluations." },

@@ -1,8 +1,9 @@
-import { memo, useEffect, useId, useMemo, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import { isNativeHarnessAccountId } from "@hikoo-core/ai-law-contracts";
 import type { Selection } from "@hikoo-core/ai-scroll-spec";
 import {
   AccountAuthDialog,
+  ActionableErrorNotice,
   AiContextIndicator,
   buildGroupedGatewayOptions,
   formatHarnessAccountDisplayLabel,
@@ -37,18 +38,22 @@ import {
   resolvePreferredGatewayDefaultModel,
   useHostSurface,
   useModelAndEffortData,
+  usePageDraftState,
   useUiLocale,
   type AvatarBadgeStatus,
   type HarnessDetailSubTab,
   type LockedPreviewItem,
   type PageSaveBarDirtySection,
+  type PageSaveValidationIssue,
   type PaperSegmentedOption,
   type SelectOptionItem,
 } from "@hikoo-core/ai-weaver-ui/react";
 import { tr } from "@hikoo-core/ai-weaver-ui";
 import { pt } from "../i18n.js";
 import {
+  createDraftFromIdentity,
   describeIssue,
+  domainErrorOverrides,
   evaluateAccountDiagnostic,
   evaluateGatewayDiagnostic,
   formatLoginSource,
@@ -123,7 +128,7 @@ export interface IdentityEditorProps {
 }
 
 export const IdentityEditor = memo(function IdentityEditor({
-  catalog, allTags, creating, createExiting = false, justCreated = false, selected, draft, dirty,
+  catalog, allTags, creating, createExiting = false, justCreated = false, selected, draft: draftProp, dirty: dirtyProp,
   basicDirty, toolsPromptDirty, tagsDirty, nativeDirty, draftChangeToken, saving,
   terminalBusy, desktopBusy, browserBusy, actionNotice, entranceNotice, harnessAccounts, inspectorRef, onBack, onCancelCreate,
   onResetDraft, onDraftChange, onSave, onOpenPublish, onJumpHarnessTab,
@@ -132,11 +137,47 @@ export const IdentityEditor = memo(function IdentityEditor({
   const locale = useUiLocale();
   const surface = useHostSurface();
   const idPrefix = useId();
+  const entityKey = creating ? "__create__" : (selected ? refKey(selected.ref) : "__empty__");
+  const serverSnapshot = useMemo(
+    () => createDraftFromIdentity(catalog, creating ? undefined : selected),
+    [catalog, creating, selected],
+  );
+  const pageDraft = usePageDraftState(serverSnapshot, { entityKey });
+  const selfEditRef = useRef(false);
+  useEffect(() => {
+    if (selfEditRef.current) {
+      selfEditRef.current = false;
+      return;
+    }
+    if (!dirtyProp && !creating) {
+      pageDraft.replace(draftProp);
+    } else {
+      pageDraft.setDraft(draftProp);
+    }
+  }, [creating, dirtyProp, draftProp, pageDraft]);
+
+  const draft = pageDraft.draft;
+  const dirty = dirtyProp || pageDraft.dirty;
+  const effectiveChangeToken = draftChangeToken + pageDraft.changeToken;
+  const updateDraft = useCallback(
+    (updater: (prev: IdentityDraft) => IdentityDraft) => {
+      selfEditRef.current = true;
+      pageDraft.setDraft(updater);
+      onDraftChange(updater);
+    },
+    [onDraftChange, pageDraft],
+  );
+
   const [subTab, setSubTab] = useState<IdentitySubTab>("basic");
   const [toolQuery, setToolQuery] = useState("");
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [addAccountOpen, setAddAccountOpen] = useState(false);
   const [accountInlineNotice, setAccountInlineNotice] = useState<AccountInlineNotice | null>(null);
+  const [showFieldErrors, setShowFieldErrors] = useState(false);
+
+  useEffect(() => {
+    setShowFieldErrors(false);
+  }, [entityKey]);
 
   useEffect(() => {
     if (!creating || !onCancelCreate) return;
@@ -239,10 +280,61 @@ export const IdentityEditor = memo(function IdentityEditor({
   const hasInlineQuotaPill =
     subTab === "basic" ||
     (subTab === "access" && !locked && effectiveMode === "account" && Boolean(selectedAccount));
-  const supplyIncomplete =
-    !locked &&
-    ((draft.supplyMode === "account" && !draft.accountId.trim()) ||
-      (draft.supplyMode === "gateway" && !draft.gateway.trim()));
+
+  const idFieldId = `${idPrefix}-id`;
+  const harnessFieldId = `${idPrefix}-harness`;
+  const accountFieldId = `${idPrefix}-account`;
+  const gatewayFieldId = `${idPrefix}-gateway`;
+
+  const validationIssues = useMemo<PageSaveValidationIssue[]>(() => {
+    void locale;
+    const list: PageSaveValidationIssue[] = [];
+    if (creating && !draft.id.trim()) {
+      list.push({
+        fieldId: idFieldId,
+        label: pt("path.field.id"),
+        message: pt("path.validation.idRequired"),
+        tabId: "basic",
+      });
+    }
+    if ((creating || !locked) && !draft.harness.trim()) {
+      list.push({
+        fieldId: harnessFieldId,
+        label: pt("path.field.harness"),
+        message: pt("path.validation.harnessRequired"),
+        tabId: "basic",
+      });
+    }
+    if (!locked && draft.supplyMode === "account" && !draft.accountId.trim()) {
+      list.push({
+        fieldId: accountFieldId,
+        label: pt("path.field.account"),
+        message: pt("path.field.accountNeedSelect"),
+        tabId: "basic",
+      });
+    }
+    if (!locked && draft.supplyMode === "gateway" && !draft.gateway.trim()) {
+      list.push({
+        fieldId: gatewayFieldId,
+        label: pt("path.field.gateway"),
+        message: pt("path.validation.gatewayRequired"),
+        tabId: "basic",
+      });
+    }
+    return list;
+  }, [accountFieldId, creating, draft.accountId, draft.gateway, draft.harness, draft.id, draft.supplyMode, gatewayFieldId, harnessFieldId, idFieldId, locale, locked]);
+
+  const fieldErrorById = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!showFieldErrors) return map;
+    for (const issue of validationIssues) {
+      if (!map.has(issue.fieldId)) map.set(issue.fieldId, issue.message);
+    }
+    return map;
+  }, [showFieldErrors, validationIssues]);
+
+  const basicHasValidationError =
+    (showFieldErrors || dirty) && validationIssues.some((issue) => issue.tabId === "basic");
 
   const supplyModeOptions = useMemo<readonly PaperSegmentedOption<SupplyMode>[]>(() => {
     void locale;
@@ -323,7 +415,7 @@ export const IdentityEditor = memo(function IdentityEditor({
     const nextHarness = catalog.harnesses.find((h) => h.id === nextHarnessId);
     const nextUnsupported = isAccountLoginUnsupported(catalog, nextHarnessId);
     let clearedAccount = false;
-    onDraftChange((prev) => {
+    updateDraft((prev) => {
       const prevAccId = prev.accountId.trim();
       const prevAcc = prevAccId ? harnessAccounts.accountsById.get(prevAccId) : undefined;
       const incompatibleAccount =
@@ -347,7 +439,7 @@ export const IdentityEditor = memo(function IdentityEditor({
 
   const handleSupplyModeChange = (nextMode: SupplyMode) => {
     setAccountInlineNotice(null);
-    onDraftChange((prev) => ({
+    updateDraft((prev) => ({
       ...prev,
       supplyMode: nextMode,
     }));
@@ -380,7 +472,7 @@ export const IdentityEditor = memo(function IdentityEditor({
 
   const toggleTool = (kind: Selection["kind"], id: string) => {
     if (locked) return;
-    onDraftChange((prev) => {
+    updateDraft((prev) => {
       const exists = prev.tools.some((t) => t.kind === kind && t.id === id);
       const nextTools = exists
         ? prev.tools.filter((t) => !(t.kind === kind && t.id === id))
@@ -452,18 +544,20 @@ export const IdentityEditor = memo(function IdentityEditor({
         <div className="sp-form-row">
           <Field
             label={pt("path.field.id")}
-            htmlFor={`${idPrefix}-id`}
+            htmlFor={idFieldId}
+            fieldId={idFieldId}
             required={creating}
             hint={creating ? pt("path.field.idHint") : undefined}
+            error={fieldErrorById.get(idFieldId)}
           >
             <input
-              id={`${idPrefix}-id`}
+              id={idFieldId}
               className="sp-input sp-input--mono"
               name="id"
               value={locked ? pt("path.field.idNative") : draft.id}
               readOnly={!creating}
               placeholder={pt("path.field.idPlaceholder")}
-              onChange={(event) => onDraftChange((prev) => ({ ...prev, id: event.target.value }))}
+              onChange={(event) => updateDraft((prev) => ({ ...prev, id: event.target.value }))}
             />
           </Field>
           <Field label={pt("path.field.name")} htmlFor={`${idPrefix}-name`}>
@@ -474,7 +568,7 @@ export const IdentityEditor = memo(function IdentityEditor({
               value={draft.name}
               readOnly={locked}
               placeholder={pt("path.field.namePlaceholder")}
-              onChange={(event) => onDraftChange((prev) => ({ ...prev, name: event.target.value }))}
+              onChange={(event) => updateDraft((prev) => ({ ...prev, name: event.target.value }))}
             />
           </Field>
         </div>
@@ -485,14 +579,16 @@ export const IdentityEditor = memo(function IdentityEditor({
           displayName={draft.name.trim() || displayName}
           tone={avatarTone}
           readOnly={locked}
-          onChange={(avatar) => onDraftChange((prev) => ({ ...prev, avatar }))}
+          onChange={(avatar) => updateDraft((prev) => ({ ...prev, avatar }))}
           onUploadingChange={setAvatarUploading}
         />
 
         <Field
           label={pt("path.field.harness")}
-          htmlFor={`${idPrefix}-harness`}
+          htmlFor={harnessFieldId}
+          fieldId={harnessFieldId}
           required
+          error={fieldErrorById.get(harnessFieldId)}
           hint={
             !locked && catalog.harnesses.length === 0
               ? surface === "embedded"
@@ -503,7 +599,7 @@ export const IdentityEditor = memo(function IdentityEditor({
         >
           <div className="path-inline-row">
             <Select
-              id={`${idPrefix}-harness`}
+              id={harnessFieldId}
               ariaLabel={pt("path.field.harness")}
               options={harnessOptions}
               value={draft.harness}
@@ -524,7 +620,7 @@ export const IdentityEditor = memo(function IdentityEditor({
           modelLabel={pt("path.field.model")}
           effortLabel={pt("path.field.effort")}
           modelValue={draft.model}
-          onModelChange={(model) => onDraftChange((prev) => ({ ...prev, model }))}
+          onModelChange={(model) => updateDraft((prev) => ({ ...prev, model }))}
           modelPlaceholder={
             effectiveMode === "gateway"
               ? gatewayDefaultModel
@@ -539,9 +635,9 @@ export const IdentityEditor = memo(function IdentityEditor({
                 : pt("path.field.modelPlaceholder")
           }
           effortValue={draft.reasoningEffort}
-          onEffortChange={(reasoningEffort) => onDraftChange((prev) => ({ ...prev, reasoningEffort }))}
+          onEffortChange={(reasoningEffort) => updateDraft((prev) => ({ ...prev, reasoningEffort }))}
           onPairChange={(model, reasoningEffort) =>
-            onDraftChange((prev) => ({ ...prev, model, reasoningEffort }))
+            updateDraft((prev) => ({ ...prev, model, reasoningEffort }))
           }
           effortInheritLabel={
             inheritedBaseEffort
@@ -592,7 +688,9 @@ export const IdentityEditor = memo(function IdentityEditor({
             <>
               <Field
                 label={pt("path.field.account")}
-                htmlFor={`${idPrefix}-account`}
+                htmlFor={accountFieldId}
+                fieldId={accountFieldId}
+                error={fieldErrorById.get(accountFieldId)}
                 hint={
                   accountDisabledReason ??
                   (targetAccounts.length === 0 && !draft.accountId.trim()
@@ -602,7 +700,7 @@ export const IdentityEditor = memo(function IdentityEditor({
               >
                 <div className="path-account-picker-row">
                   <Select
-                    id={`${idPrefix}-account`}
+                    id={accountFieldId}
                     ariaLabel={pt("path.field.account")}
                     options={accountOptions}
                     value={draft.accountId}
@@ -610,7 +708,7 @@ export const IdentityEditor = memo(function IdentityEditor({
                     disabled={!matchedHarness || unsupportedAccount}
                     onChange={(value) => {
                       setAccountInlineNotice(null);
-                      onDraftChange((prev) => ({ ...prev, supplyMode: "account", accountId: value, gateway: "" }));
+                      updateDraft((prev) => ({ ...prev, supplyMode: "account", accountId: value, gateway: "" }));
                     }}
                   />
                   <Button
@@ -687,15 +785,21 @@ export const IdentityEditor = memo(function IdentityEditor({
           )}
 
           {effectiveMode === "gateway" && !locked && (
-            <Field label={pt("path.field.gateway")} htmlFor={`${idPrefix}-gateway`} hint={pt("path.field.gatewayHint")}>
+            <Field
+              label={pt("path.field.gateway")}
+              htmlFor={gatewayFieldId}
+              fieldId={gatewayFieldId}
+              error={fieldErrorById.get(gatewayFieldId)}
+              hint={pt("path.field.gatewayHint")}
+            >
               <Select
-                id={`${idPrefix}-gateway`}
+                id={gatewayFieldId}
                 ariaLabel={pt("path.field.gateway")}
                 options={gatewayOptions}
                 value={draft.gateway}
                 placeholder={pt("path.field.gatewayPlaceholder")}
                 disabled={locked}
-                onChange={(value) => onDraftChange((prev) => ({ ...prev, supplyMode: "gateway", gateway: value, accountId: "" }))}
+                onChange={(value) => updateDraft((prev) => ({ ...prev, supplyMode: "gateway", gateway: value, accountId: "" }))}
               />
             </Field>
           )}
@@ -725,7 +829,7 @@ export const IdentityEditor = memo(function IdentityEditor({
             userTags={draft.draftUserTags}
             suggestions={allTags}
             hint={pt("path.field.tagsCreateHint")}
-            onChange={(draftUserTags) => onDraftChange((prev) => ({ ...prev, draftUserTags }))}
+            onChange={(draftUserTags) => updateDraft((prev) => ({ ...prev, draftUserTags }))}
           />
         )}
 
@@ -745,7 +849,7 @@ export const IdentityEditor = memo(function IdentityEditor({
               name="systemPrompt"
               value={draft.systemPrompt}
               placeholder={pt("path.field.promptPlaceholder")}
-              onChange={(event) => onDraftChange((prev) => ({ ...prev, systemPrompt: event.target.value }))}
+              onChange={(event) => updateDraft((prev) => ({ ...prev, systemPrompt: event.target.value }))}
             />
           </Field>
         )}
@@ -764,7 +868,7 @@ export const IdentityEditor = memo(function IdentityEditor({
           itemKey={refKey(selected.ref)}
           userTags={draft.draftUserTags}
           suggestions={allTags}
-          onChange={(draftUserTags) => onDraftChange((prev) => ({ ...prev, draftUserTags }))}
+          onChange={(draftUserTags) => updateDraft((prev) => ({ ...prev, draftUserTags }))}
         />
         {selected.fromMarket && (
           <MarketCategoryList
@@ -873,7 +977,7 @@ export const IdentityEditor = memo(function IdentityEditor({
             value={draft.systemPrompt}
             readOnly={locked}
             placeholder={locked ? pt("path.field.promptLockedPlaceholder") : pt("path.field.promptPlaceholder")}
-            onChange={(event) => onDraftChange((prev) => ({ ...prev, systemPrompt: event.target.value }))}
+            onChange={(event) => updateDraft((prev) => ({ ...prev, systemPrompt: event.target.value }))}
           />
         </Field>
       )}
@@ -973,7 +1077,14 @@ export const IdentityEditor = memo(function IdentityEditor({
       <p className="sp-field-hint path-entrance-note">{entranceNote}</p>
       {entranceNotice && (
         <div className="path-entrance-result" aria-live="polite">
-          <Notice tone={entranceNotice.tone} text={entranceNotice.text} />
+          {entranceNotice.tone === "error" ? (
+            <ActionableErrorNotice
+              error={entranceNotice.error ?? entranceNotice.text}
+              overrides={domainErrorOverrides()}
+            />
+          ) : (
+            <Notice tone={entranceNotice.tone} text={entranceNotice.text} />
+          )}
         </div>
       )}
     </ConfigSectionCard>
@@ -1107,7 +1218,16 @@ export const IdentityEditor = memo(function IdentityEditor({
       {(locked || actionNotice) && (
         <div className="path-inspector-notices">
           {locked && <Notice tone="info" text={pt("path.notice.nativeReadonly")} />}
-          {actionNotice && <Notice tone={actionNotice.tone} text={actionNotice.text} />}
+          {actionNotice && (
+            actionNotice.tone === "error" ? (
+              <ActionableErrorNotice
+                error={actionNotice.error ?? actionNotice.text}
+                overrides={domainErrorOverrides()}
+              />
+            ) : (
+              <Notice tone={actionNotice.tone} text={actionNotice.text} />
+            )
+          )}
         </div>
       )}
 
@@ -1129,7 +1249,13 @@ export const IdentityEditor = memo(function IdentityEditor({
             value={subTab}
             onChange={setSubTab}
             items={[
-              { id: "basic", label: pt("path.subtab.basic"), dirty: basicDirty || tagsDirty || nativeDirty },
+              {
+                id: "basic",
+                label: pt("path.subtab.basic"),
+                dirty: basicDirty || tagsDirty || nativeDirty,
+                badge: basicHasValidationError ? "!" : undefined,
+                badgeTone: basicHasValidationError ? "error" : undefined,
+              },
               { id: "toolsPrompt", label: pt("path.subtab.toolsPrompt"), dirty: toolsPromptDirty },
               { id: "access", label: pt("path.subtab.access") },
               {
@@ -1151,7 +1277,7 @@ export const IdentityEditor = memo(function IdentityEditor({
                   shareNativeAssets={draft.shareNativeAssets}
                   disabled={saving}
                   onNativeOptionChange={(field, next) =>
-                    onDraftChange((prev) => ({ ...prev, [field]: next }))
+                    updateDraft((prev) => ({ ...prev, [field]: next }))
                   }
                   onJumpHarnessTab={onJumpHarnessTab}
                 />
@@ -1176,9 +1302,11 @@ export const IdentityEditor = memo(function IdentityEditor({
         mode={creating ? "create" : "edit"}
         dirty={dirty}
         saving={saving}
-        canSave={creating || !locked ? (!avatarUploading && !supplyIncomplete) : Boolean(matchedHarness)}
+        canSave={creating || !locked ? !avatarUploading : Boolean(matchedHarness)}
         dirtySections={dirtySections}
-        changeToken={draftChangeToken}
+        validationIssues={validationIssues}
+        onSwitchTab={(tabId) => setSubTab(tabId as IdentitySubTab)}
+        changeToken={effectiveChangeToken}
         saveLabel={creating ? pt("path.editor.saveCreate") : pt("path.editor.save")}
         resetLabel={pt("path.editor.reset")}
         cancelLabel={pt("path.editor.cancel")}
@@ -1188,13 +1316,22 @@ export const IdentityEditor = memo(function IdentityEditor({
             ? () => {
                 if (!avatarUploading) {
                   setAccountInlineNotice(null);
+                  setShowFieldErrors(false);
+                  pageDraft.reset();
                   onResetDraft();
                 }
               }
             : undefined
         }
         onSave={() => {
-          if (!avatarUploading && (locked || !supplyIncomplete)) onSave();
+          if (validationIssues.length > 0) {
+            setShowFieldErrors(true);
+            return;
+          }
+          if (!avatarUploading) {
+            setShowFieldErrors(false);
+            onSave();
+          }
         }}
       />
 
@@ -1212,7 +1349,7 @@ export const IdentityEditor = memo(function IdentityEditor({
           }}
           onAuthenticated={(authed) => {
             void harnessAccounts.reload();
-            onDraftChange((prev) => ({
+            updateDraft((prev) => ({
               ...prev,
               supplyMode: "account",
               accountId: authed.id,

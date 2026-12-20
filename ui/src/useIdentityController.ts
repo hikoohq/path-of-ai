@@ -104,10 +104,10 @@ export function useIdentityController() {
   const [browserBusy, setBrowserBusy] = useState(false);
   const [copyTarget, setCopyTarget] = useState<IdentityItem | null>(null);
   const [copyBusy, setCopyBusy] = useState(false);
-  const [copyError, setCopyError] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<unknown>(null);
   const [removeTarget, setRemoveTarget] = useState<IdentityItem | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
-  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<unknown>(null);
   const [pendingDiscard, setPendingDiscard] = useState<(() => void) | null>(null);
   const [editorGen, setEditorGen] = useState(0);
   const [saveGen, setSaveGen] = useState(0);
@@ -505,7 +505,7 @@ export function useIdentityController() {
       if (!stillActive()) return;
       const message = errorText(error);
       setStatus(message, true);
-      setActionNotice({ tone: "error", text: message });
+      setActionNotice({ tone: "error", text: message, error });
     } finally {
       setSaving(false);
     }
@@ -529,7 +529,7 @@ export function useIdentityController() {
       setStatus(pt("path.status.copied"));
     } catch (error) {
       const message = errorText(error);
-      setCopyError(message);
+      setCopyError(error);
       setStatus(message, true);
     } finally {
       setCopyBusy(false);
@@ -554,7 +554,7 @@ export function useIdentityController() {
       setStatus(pt("path.status.removed"));
     } catch (error) {
       const message = errorText(error);
-      setRemoveError(message);
+      setRemoveError(error);
       setStatus(message, true);
     } finally {
       setRemoveBusy(false);
@@ -591,7 +591,7 @@ export function useIdentityController() {
     } catch (error) {
       const message = errorText(error);
       setStatus(message, true);
-      if (isCurrent && gen === editorGenRef.current) setActionNotice({ tone: "error", text: message });
+      if (isCurrent && gen === editorGenRef.current) setActionNotice({ tone: "error", text: message, error });
     } finally {
       if (isCurrent && gen === editorGenRef.current) setTerminalBusy(false);
     }
@@ -625,7 +625,7 @@ export function useIdentityController() {
     } catch (error) {
       const message = errorText(error);
       setStatus(message, true);
-      if (isCurrent && gen === editorGenRef.current) setEntranceNotice({ tone: "error", text: message });
+      if (isCurrent && gen === editorGenRef.current) setEntranceNotice({ tone: "error", text: message, error });
     } finally {
       if (isCurrent && gen === editorGenRef.current) setDesktopBusy(false);
     }
@@ -655,7 +655,7 @@ export function useIdentityController() {
     } catch (error) {
       const message = errorText(error);
       setStatus(message, true);
-      if (isCurrent && gen === editorGenRef.current) setActionNotice({ tone: "error", text: message });
+      if (isCurrent && gen === editorGenRef.current) setActionNotice({ tone: "error", text: message, error });
     } finally {
       if (isCurrent && gen === editorGenRef.current) setBrowserBusy(false);
     }
