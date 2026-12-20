@@ -93,12 +93,6 @@ function IdentityAppInner() {
     baseSubTab?: BaseHarnessSubTab;
   } | null>(null);
 
-  const setStatus = useCallback((text: string, isError = false) => {
-    const trimmed = text.trim();
-    if (!trimmed) return;
-    toast.push({ tone: isError ? "error" : "info", text: trimmed });
-  }, [toast]);
-
   const refreshSummary = useCallback(async (): Promise<IdentityCatalog | null> => {
     if (!bridge) return null;
     const seq = ++catalogSeqRef.current;
@@ -266,11 +260,13 @@ function IdentityAppInner() {
     (result: IdentityQuickLaunchResult) => {
       if (result.mode === "desktop") {
         const name = result.identityName || result.identityRef.identity || result.identityRef.harness || "Desktop";
-        setStatus(
-          result.directoryApplied === false
-            ? pt("path.status.desktopOpenedMain", { name })
-            : pt("path.status.desktopOpened", { name }),
-        );
+        toast.push({
+          tone: "ok",
+          text:
+            result.directoryApplied === false
+              ? pt("path.status.desktopOpenedMain", { name })
+              : pt("path.status.desktopOpened", { name }),
+        });
         return;
       }
       if (result.mode !== "embedded") return;
@@ -286,7 +282,7 @@ function IdentityAppInner() {
           .catch(() => undefined);
       }
     },
-    [bridge, setStatus, surface],
+    [bridge, setTab, surface, toast],
   );
 
   const handleOpenEvaluate = useCallback((target: IdentityWorkbenchItem) => {
@@ -412,7 +408,6 @@ function IdentityAppInner() {
           adapterCapabilities={catalog.adapterCapabilities}
           refreshSeq={usageRefreshSeq}
           onOpenHarnessAccounts={(harnessId) => focusWorkbench({ harness: harnessId }, "accounts")}
-          onStatus={setStatus}
         />
       ),
     },

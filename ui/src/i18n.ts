@@ -414,9 +414,6 @@ const PATH_MESSAGES = {
   "path.market.configureLocal": { "zh-CN": "前往命途配置引擎", en: "Configure engine in Path" },
   "path.identity.backToList": { "zh-CN": "返回身份", en: "Back to Identities" },
   "path.harness.backToList": { "zh-CN": "返回本机引擎", en: "Back to Local Engines" },
-  "path.validation.idRequired": { "zh-CN": "请填写身份标识（例如 architect）", en: "Enter an identity ID (e.g. architect)." },
-  "path.validation.harnessRequired": { "zh-CN": "请先选择一个本机引擎", en: "Select a local engine first." },
-  "path.validation.gatewayRequired": { "zh-CN": "请先选择一个模型网关，或切换为其他供能方式", en: "Select a gateway or choose another supply mode." },
   "path.harness.missingPluginReceipt": {
     "zh-CN": "引擎适配器回执缺少插件信息。",
     en: "The adapter installation receipt is missing plugin details.",

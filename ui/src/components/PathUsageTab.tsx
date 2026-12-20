@@ -32,7 +32,6 @@ export interface PathUsageTabProps {
   adapterCapabilities?: IdentityCatalog["adapterCapabilities"];
   refreshSeq: number;
   onOpenHarnessAccounts: (harnessId: string) => void;
-  onStatus: (text: string, isError?: boolean) => void;
 }
 
 export function accountDisplayName(acc: HarnessAccountSummary): string {
@@ -58,7 +57,6 @@ function PathUsageTabBody({
   adapterCapabilities,
   refreshSeq,
   onOpenHarnessAccounts,
-  onStatus,
 }: PathUsageTabProps) {
   useUiLocale();
   const bridge = useUiBridge();
@@ -69,7 +67,7 @@ function PathUsageTabBody({
     harnessQuotasById,
     refreshingQuotaId,
     refreshAccountQuota,
-  } = useHarnessAccounts(onStatus, { active, harnesses, adapterCapabilities });
+  } = useHarnessAccounts({ active, harnesses, adapterCapabilities });
   const poolNowMs = useAccountPoolExpiryClock(accounts);
 
   const harnessByTargetId = useMemo(() => {
@@ -260,7 +258,6 @@ function PathUsageTabBody({
           headerActions={headerActions}
           topSlot={topSlot}
           renderRowExtra={renderRowExtra}
-          onStatus={onStatus}
         />
       </div>
     </div>

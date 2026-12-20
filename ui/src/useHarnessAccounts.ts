@@ -47,7 +47,6 @@ export interface HarnessAccountsController {
 }
 
 export function useHarnessAccounts(
-  setStatus: (text: string, isError?: boolean) => void,
   options: UseHarnessAccountsOptions = {},
 ): HarnessAccountsController {
   const { active = false, harnesses, adapterCapabilities } = options;
@@ -155,12 +154,10 @@ export function useHarnessAccounts(
         });
         await reload();
         const feedback = formatAccountStatusRefresh(res);
-        setStatus(feedback.text, feedback.isError);
         toast.push({ tone: feedback.isError ? "warn" : "ok", text: feedback.text });
         return res;
       } catch (error) {
         const message = formatAccountError(error);
-        setStatus(message, true);
         toast.push({ tone: "error", text: message });
         return null;
       } finally {
@@ -168,7 +165,7 @@ export function useHarnessAccounts(
         setCheckingId(null);
       }
     },
-    [bridge, reload, setStatus, toast],
+    [bridge, reload, toast],
   );
 
   const accountsById = useMemo(() => {
@@ -276,18 +273,21 @@ export function useHarnessAccounts(
         if (isFreshValidQuotaSnapshot(snap, prevCheckedAt)) {
           autoQuota.markRefreshed(`account:${accountId}`);
         } else if (mountedRef.current && (!snap || snap.stale || snap.errorKind)) {
-          setStatus(pt(accountQuotaRefreshNoticeKey(Boolean(prevQuota) || Boolean(snap))), true);
+          toast.push({
+            tone: "warn",
+            text: pt(accountQuotaRefreshNoticeKey(Boolean(prevQuota) || Boolean(snap))),
+          });
         }
         return snap;
       } catch (error) {
-        if (mountedRef.current) setStatus(formatAccountError(error), true);
+        if (mountedRef.current) toast.push({ tone: "error", text: formatAccountError(error) });
         throw error;
       } finally {
         refreshingQuotaRef.current = null;
         if (mountedRef.current) setRefreshingQuotaId(null);
       }
     },
-    [accountsById, autoQuota, bridge, setStatus],
+    [accountsById, autoQuota, bridge, toast],
   );
 
   return {
