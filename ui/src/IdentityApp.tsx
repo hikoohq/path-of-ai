@@ -31,7 +31,7 @@ import {
   type IdentityWorkbenchItem,
   type PaperTabItem,
 } from "@hikoo-core/ai-weaver-ui/react";
-import { CliWorkbench } from "@hikoo-core/ai-weaver-ui/terminal";
+import { CliWorkbench, type CliLoginRedirectTarget } from "@hikoo-core/ai-weaver-ui/terminal";
 import { pt } from "./i18n.js";
 import { buildIdentityMoreActions } from "../../src/identity-actions.js";
 import { refKey, type IdentityCatalog, type IdentityItem } from "./identity-model.js";
@@ -186,11 +186,18 @@ function IdentityAppInner() {
     }
     if (focus.itemId) {
       const targetId = focus.itemId;
-      const baseSubTab = normalizeBaseSubTab(focus.tab);
+      const baseSubTab = normalizeBaseSubTab(focus.tab) ?? (focus.action === "login" ? "accounts" : undefined);
       const current = catalogRef.current;
       const isHarness = current.harnesses.some((h) => h.id === targetId);
       const isDerived = current.identities.some((item) => !item.default && item.ref.identity === targetId);
       if (isDerived) {
+        if (focus.action === "login") {
+          const derivedItem = current.identities.find((item) => !item.default && item.ref.identity === targetId);
+          if (derivedItem?.harnessId && !derivedItem.gateway) {
+            focusWorkbench({ harness: derivedItem.harnessId }, "accounts");
+            return;
+          }
+        }
         openLocalIdentity(targetId);
         return;
       }
@@ -318,6 +325,29 @@ function IdentityAppInner() {
     });
   }, [bridge, surface, toast]);
 
+  const handleCliOpenLogin = useCallback(
+    (target: CliLoginRedirectTarget) => {
+      if (target.harnessId) {
+        focusWorkbench({ harness: target.harnessId }, "accounts");
+        return;
+      }
+      if (target.identityId) {
+        const matched = catalogRef.current.identities.find(
+          (item) => !item.default && item.ref.identity === target.identityId,
+        );
+        if (matched?.harnessId) {
+          focusWorkbench({ harness: matched.harnessId }, "accounts");
+          return;
+        }
+        openLocalIdentity(target.identityId);
+        return;
+      }
+      setMarketOpen("none");
+      setTab("identities");
+    },
+    [focusWorkbench, openLocalIdentity, setMarketOpen, setTab],
+  );
+
   const tabs: PaperTabItem[] = [
     {
       id: "identities",
@@ -425,6 +455,11 @@ function IdentityAppInner() {
             active={tab === "cli-workbench"}
             focusTerminalId={cliFocusTerminalId}
             onRunningCountChange={setCliRunningCount}
+            onOpenIdentities={() => {
+              setMarketOpen("none");
+              setTab("identities");
+            }}
+            onOpenLogin={handleCliOpenLogin}
           />
         </div>
       ),
