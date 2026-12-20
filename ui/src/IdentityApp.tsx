@@ -91,6 +91,7 @@ function IdentityAppInner() {
     seq: number;
     itemId: string;
     baseSubTab?: BaseHarnessSubTab;
+    action?: string;
   } | null>(null);
 
   const refreshSummary = useCallback(async (): Promise<IdentityCatalog | null> => {
@@ -187,28 +188,28 @@ function IdentityAppInner() {
     if (focus.itemId) {
       const targetId = focus.itemId;
       const baseSubTab = normalizeBaseSubTab(focus.tab) ?? (focus.action === "login" ? "accounts" : undefined);
-      const current = catalogRef.current;
-      const isHarness = current.harnesses.some((h) => h.id === targetId);
-      const isDerived = current.identities.some((item) => !item.default && item.ref.identity === targetId);
-      if (isDerived) {
-        if (focus.action === "login") {
-          const derivedItem = current.identities.find((item) => !item.default && item.ref.identity === targetId);
-          if (derivedItem?.harnessId && !derivedItem.gateway) {
+      const resolveAndApplyTarget = (source: IdentityCatalog): boolean => {
+        const derivedItem = source.identities.find((item) => !item.default && item.ref.identity === targetId);
+        if (derivedItem) {
+          if (focus.action === "login" && derivedItem.harnessId && !derivedItem.gateway) {
             focusWorkbench({ harness: derivedItem.harnessId }, "accounts");
-            return;
+            return true;
           }
+          openLocalIdentity(targetId);
+          return true;
         }
-        openLocalIdentity(targetId);
-        return;
-      }
-      if (isHarness || baseSubTab) {
-        focusWorkbench({ harness: targetId }, baseSubTab);
-        return;
-      }
-      // Target not yet in parent catalog (initial load in progress or newly downloaded identity):
-      // switch to identities, refresh once, and replay only the latest focus request.
+        if (source.harnesses.some((h) => h.id === targetId)) {
+          focusWorkbench({ harness: targetId }, baseSubTab);
+          return true;
+        }
+        return false;
+      };
+      if (resolveAndApplyTarget(catalogRef.current)) return;
+      // Target not yet in parent catalog (cold start or newly downloaded identity):
+      // wait for catalog refresh before deciding whether targetId is a harness or derived identity,
+      // preserving login semantics on replay.
       const reqSeq = ++focusSeqRef.current;
-      pendingFocusRef.current = { seq: reqSeq, itemId: targetId, baseSubTab };
+      pendingFocusRef.current = { seq: reqSeq, itemId: targetId, baseSubTab, action: focus.action };
       setMarketOpen("none");
       setTab("identities");
       setWorkbenchRefreshKey((n) => n + 1);
@@ -216,12 +217,12 @@ function IdentityAppInner() {
         if (pendingFocusRef.current?.seq !== reqSeq) return;
         pendingFocusRef.current = null;
         const latest = fresh ?? catalogRef.current;
-        if (latest.identities.some((item) => !item.default && item.ref.identity === targetId)) {
-          openLocalIdentity(targetId);
-        } else if (latest.harnesses.some((h) => h.id === targetId)) {
-          focusWorkbench({ harness: targetId }, baseSubTab);
-        } else {
-          toast.push({ tone: "warn", text: pt("path.focus.notFound", { id: targetId }) });
+        if (!resolveAndApplyTarget(latest)) {
+          if (baseSubTab && focus.action !== "login") {
+            focusWorkbench({ harness: targetId }, baseSubTab);
+          } else {
+            toast.push({ tone: "warn", text: pt("path.focus.notFound", { id: targetId }) });
+          }
         }
       });
     }

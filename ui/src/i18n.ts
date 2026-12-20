@@ -411,7 +411,7 @@ const PATH_MESSAGES = {
   "path.loginSource.accountUnset": { "zh-CN": "Hikoo 官方账号（待选择）", en: "Official Account (Unselected)" },
   "path.loginSource.native": { "zh-CN": "本机原装登录", en: "Native Harness login" },
 
-  "path.market.configureLocal": { "zh-CN": "前往命途配置引擎", en: "Configure engine in Path" },
+  "path.market.configureLocal": { "zh-CN": "前往身份配置引擎", en: "Configure engine in Identities" },
   "path.identity.backToList": { "zh-CN": "返回身份", en: "Back to Identities" },
   "path.harness.backToList": { "zh-CN": "返回本机引擎", en: "Back to Local Engines" },
   "path.harness.missingPluginReceipt": {
