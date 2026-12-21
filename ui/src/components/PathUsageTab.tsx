@@ -4,6 +4,7 @@ import {
   accountQuotaToDisplaySnapshot,
   Button,
   formatHarnessAccountDisplayLabel,
+  HelpTip,
   QuotaInlineBadge,
   QuotaMetricGrid,
   quotaToDisplaySnapshot,
@@ -253,9 +254,9 @@ function PathUsageTabBody({
     <div className="paper-scroll-body path-panel-body path-usage-scroll">
       <div className="path-usage-inner" data-testid="path-usage-tab">
         <header className="path-usage-header">
-          <div className="path-usage-header-copy">
+          <div className="path-usage-header-copy path-usage-header-inline">
             <h2 className="path-usage-title">{pt("path.usage.title")}</h2>
-            <p className="path-usage-subtitle">{pt("path.usage.subtitle")}</p>
+            <HelpTip fieldLabel={pt("path.usage.title")} content={pt("path.usage.subtitle")} />
           </div>
         </header>
 
