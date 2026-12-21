@@ -24,6 +24,7 @@ import {
   useUiEvent,
   useUiLocale,
   type BaseHarnessSubTab,
+  type DerivedIdentitySubTab,
   type GuideStep,
   type HarnessManagerFocusRequest,
   type IdentityQuickLaunchResult,
@@ -33,6 +34,7 @@ import {
 } from "@hikoo-core/ai-weaver-ui/react";
 import { CliWorkbench, type CliLoginRedirectTarget } from "@hikoo-core/ai-weaver-ui/terminal";
 import { pt } from "./i18n.js";
+import { normalizeBaseSubTab, normalizeDerivedSubTab } from "../../src/focus-routing.js";
 import { buildIdentityMoreActions } from "../../src/identity-actions.js";
 import { refKey, type IdentityCatalog, type IdentityItem } from "./identity-model.js";
 import { PathUsageTab } from "./components/PathUsageTab.js";
@@ -49,12 +51,6 @@ const EMPTY_CATALOG: IdentityCatalog = {
   gateways: [],
   issues: [],
 };
-
-function normalizeBaseSubTab(raw: unknown): BaseHarnessSubTab | undefined {
-  if (raw === "overview") return "install";
-  if (raw === "install" || raw === "accounts" || raw === "native" || raw === "launch") return raw;
-  return undefined;
-}
 
 export function IdentityApp() {
   return (
@@ -91,6 +87,7 @@ function IdentityAppInner() {
     seq: number;
     itemId: string;
     baseSubTab?: BaseHarnessSubTab;
+    derivedSubTab?: DerivedIdentitySubTab;
     action?: string;
   } | null>(null);
 
@@ -118,17 +115,25 @@ function IdentityAppInner() {
     pendingFocusRef.current = null;
   }, []);
 
-  const focusWorkbench = useCallback((ref: CoreIdentityRef, baseSubTab?: BaseHarnessSubTab) => {
-    pendingFocusRef.current = null;
-    setMarketOpen("none");
-    setTab("identities");
-    setWorkbenchFocus({ seq: ++focusSeqRef.current, ref, ...(baseSubTab ? { baseSubTab } : {}) });
-  }, [setMarketOpen, setTab]);
+  const focusWorkbench = useCallback(
+    (ref: CoreIdentityRef, baseSubTab?: BaseHarnessSubTab, derivedSubTab?: DerivedIdentitySubTab) => {
+      pendingFocusRef.current = null;
+      setMarketOpen("none");
+      setTab("identities");
+      setWorkbenchFocus({
+        seq: ++focusSeqRef.current,
+        ref,
+        ...(baseSubTab ? { baseSubTab } : {}),
+        ...(derivedSubTab ? { derivedSubTab } : {}),
+      });
+    },
+    [setMarketOpen, setTab],
+  );
 
   const openLocalIdentity = useCallback(
-    (identityId: string) => {
+    (identityId: string, derivedSubTab?: DerivedIdentitySubTab) => {
       setWorkbenchRefreshKey((n) => n + 1);
-      focusWorkbench({ identity: identityId });
+      focusWorkbench({ identity: identityId }, undefined, derivedSubTab);
     },
     [focusWorkbench],
   );
@@ -188,6 +193,7 @@ function IdentityAppInner() {
     if (focus.itemId) {
       const targetId = focus.itemId;
       const baseSubTab = normalizeBaseSubTab(focus.tab) ?? (focus.action === "login" ? "accounts" : undefined);
+      const derivedSubTab = normalizeDerivedSubTab(focus.tab);
       const resolveAndApplyTarget = (source: IdentityCatalog): boolean => {
         const derivedItem = source.identities.find((item) => !item.default && item.ref.identity === targetId);
         if (derivedItem) {
@@ -195,7 +201,7 @@ function IdentityAppInner() {
             focusWorkbench({ harness: derivedItem.harnessId }, "accounts");
             return true;
           }
-          openLocalIdentity(targetId);
+          openLocalIdentity(targetId, derivedSubTab);
           return true;
         }
         if (source.harnesses.some((h) => h.id === targetId)) {
@@ -207,9 +213,9 @@ function IdentityAppInner() {
       if (resolveAndApplyTarget(catalogRef.current)) return;
       // Target not yet in parent catalog (cold start or newly downloaded identity):
       // wait for catalog refresh before deciding whether targetId is a harness or derived identity,
-      // preserving login semantics on replay.
+      // preserving login and sub-tab semantics on replay.
       const reqSeq = ++focusSeqRef.current;
-      pendingFocusRef.current = { seq: reqSeq, itemId: targetId, baseSubTab, action: focus.action };
+      pendingFocusRef.current = { seq: reqSeq, itemId: targetId, baseSubTab, derivedSubTab, action: focus.action };
       setMarketOpen("none");
       setTab("identities");
       setWorkbenchRefreshKey((n) => n + 1);

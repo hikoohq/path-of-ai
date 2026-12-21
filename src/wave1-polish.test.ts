@@ -4,6 +4,12 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { HarnessAccountSummary } from "@hikoo-core/ai-law-contracts";
+import {
+  resolveHarnessProbeStatus,
+  resolveRequestedDerivedSubTab,
+  SharedRemoveIdentityDrawer,
+} from "@hikoo-core/ai-weaver-ui/react";
+import { normalizeBaseSubTab, normalizeDerivedSubTab } from "./focus-routing.js";
 import { summarizeQuotaBandAccounts } from "./quota-auto-refresh.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -135,5 +141,26 @@ describe("Wave 1 path-of-ai polish regressions (#19, #17, #79)", () => {
       }
     }
     assert.deepEqual(missing, [], `Unregistered pt() keys: ${missing.join(", ")}`);
+  });
+
+  it("maps derived sub-tab deep links (tools -> toolsPrompt), updates HTML title, and wires Wave 0 identity base exports", () => {
+    assert.equal(normalizeDerivedSubTab("tools"), "toolsPrompt");
+    assert.equal(normalizeDerivedSubTab("toolsPrompt"), "toolsPrompt");
+    assert.equal(normalizeDerivedSubTab("launch"), "launch");
+    assert.equal(normalizeDerivedSubTab("unknown"), undefined);
+    assert.equal(normalizeBaseSubTab("overview"), "install");
+    assert.equal(normalizeBaseSubTab("accounts"), "accounts");
+    assert.equal(resolveRequestedDerivedSubTab({ tab: "tools" }), "toolsPrompt");
+
+    const indexHtml = readFileSync(join(repoRoot, "ui", "index.html"), "utf8");
+    assert.match(indexHtml, /<title>身份 · Identities<\/title>/);
+
+    const probeFailed = resolveHarnessProbeStatus({
+      harness: { id: "broken-cli", name: "Broken CLI", targetId: "codex-cli", available: false, granted: true },
+      effectiveCapabilities: { openTui: false, openDesktop: true },
+    });
+    assert.equal(probeFailed.probeFailed, true);
+    assert.equal(probeFailed.isDesktopEngine, false);
+    assert.equal(typeof SharedRemoveIdentityDrawer, "function");
   });
 });
