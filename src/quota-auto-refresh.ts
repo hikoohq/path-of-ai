@@ -4,11 +4,40 @@ import type {
   UnifiedQuotaSnapshot,
 } from "@hikoo-core/ai-law-contracts";
 import {
+  hasVisibleQuota,
   isSnapshotAutoRefreshSkippable,
   resolveAutoRefreshResetsAt,
   resolveHarnessAutoRefreshTier,
   type AutoQuotaRefreshTarget,
 } from "@hikoo-core/ai-weaver-ui/react";
+
+/**
+ * Classifies visible account-pool quota cards while excluding auth/unsupported errors
+ * from the "accounts with quota" count (#19).
+ */
+export function summarizeQuotaBandAccounts(
+  accounts: readonly HarnessAccountSummary[],
+  nowMs = Date.now(),
+): {
+  visible: HarnessAccountSummary[];
+  validQuotaCount: number;
+  authErrorCount: number;
+} {
+  const visible: HarnessAccountSummary[] = [];
+  let validQuotaCount = 0;
+  let authErrorCount = 0;
+  for (const acc of accounts) {
+    if (!hasVisibleQuota(acc.quota, nowMs)) continue;
+    if (acc.quota.state === "unsupported") continue;
+    visible.push(acc);
+    if (acc.quota.errorKind === "auth") {
+      authErrorCount += 1;
+    } else {
+      validQuotaCount += 1;
+    }
+  }
+  return { visible, validQuotaCount, authErrorCount };
+}
 
 /**
  * Picks the honest notice for a quota refresh that yielded no fresh snapshot:

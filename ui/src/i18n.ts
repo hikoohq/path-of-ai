@@ -1,12 +1,12 @@
 import { i18n, tr, type MessageBundle, type TranslationValues } from "@hikoo-core/ai-weaver-ui";
 
 const PATH_MESSAGES = {
-  "path.app.title": { "zh-CN": "命途 · 本机引擎与自定义身份", en: "Path of AI · Local Engines & Identities" },
-  "path.app.nav": { "zh-CN": "命途导航", en: "Path of AI navigation" },
+  "path.app.title": { "zh-CN": "身份 · 本机引擎与自定义身份", en: "Identities · Local Engines & Identities" },
+  "path.app.nav": { "zh-CN": "身份导航", en: "Identities navigation" },
   "path.app.noBridgeTitle": { "zh-CN": "宿主连接不可用", en: "Host bridge unavailable" },
   "path.app.noBridgeText": {
-    "zh-CN": "未检测到 Hikoo 宿主通信桥，请在 Hikoo 桌面端或受支持的远程壳中打开 命途。",
-    en: "No Hikoo host bridge detected. Open Path of AI inside Hikoo Desktop or a supported remote shell.",
+    "zh-CN": "未检测到 Hikoo 宿主通信桥，请在 Hikoo 桌面端或受支持的远程壳中打开「身份」。",
+    en: "No Hikoo host bridge detected. Open Identities inside Hikoo Desktop or a supported remote shell.",
   },
   "path.tab.identities": { "zh-CN": "身份", en: "Identities" },
   "path.tab.usage": { "zh-CN": "身份用量", en: "Identity Usage" },
@@ -69,8 +69,8 @@ const PATH_MESSAGES = {
   "path.list.noMatchText": { "zh-CN": "试试清空搜索词或调整筛选条件。", en: "Try clearing the search query or adjusting filters." },
   "path.list.emptyTitle": { "zh-CN": "暂无身份", en: "No identities yet" },
   "path.list.emptyEmbedded": {
-    "zh-CN": "暂无身份；请在本页「命途」扫描登记本机 AI 引擎，或点击上方「新建身份」。",
-    en: "No identities yet. Scan local AI engines in Path of AI, or click “New Identity”.",
+    "zh-CN": "暂无身份；请在本页「身份」扫描登记本机 AI 引擎，或点击上方「新建身份」。",
+    en: "No identities yet. Scan local AI engines in Identities, or click “New Identity”.",
   },
   "path.list.emptyStandalone": {
     "zh-CN": "暂无身份；请点击上方「扫描本机引擎」登记已装 AI 工具，或点击「新建身份」。",
@@ -78,15 +78,15 @@ const PATH_MESSAGES = {
   },
   "path.list.goHarness": { "zh-CN": "扫描本机引擎", en: "Scan Local Engines" },
   "path.list.emptyDetailEmbedded": {
-    "zh-CN": "在本页「命途」扫描登记本机 AI 引擎后，即可在此配置专属身份的模型、登录方式与工具。",
-    en: "Scan local AI engines in Path of AI to configure custom identities, model routes, and tools.",
+    "zh-CN": "在本页「身份」扫描登记本机 AI 引擎后，即可在此配置专属身份的模型、登录方式与工具。",
+    en: "Scan local AI engines in Identities to configure custom identities, model routes, and tools.",
   },
   "path.list.emptyDetailStandalone": {
     "zh-CN": "在本页扫描登记本机 AI 引擎后，即可在此配置专属身份的模型、登录方式与工具。",
     en: "Scan local AI engines here to configure custom identities, model routes, and tools.",
   },
   "path.list.emptyDetailReady": {
-    "zh-CN": "从左侧选择一个身份查看与编辑它的 Harness、模型、提示词与工具，或新建一条专属命途。",
+    "zh-CN": "从左侧选择一个身份查看与编辑它的 Harness、模型、提示词与工具，或新建一条专属身份。",
     en: "Select an identity from the list to inspect or edit its Harness, model route, prompt, and tools, or create a new one.",
   },
 
@@ -209,8 +209,8 @@ const PATH_MESSAGES = {
   "path.field.harness": { "zh-CN": "Harness 安装", en: "Harness Installation" },
   "path.field.harnessPlaceholder": { "zh-CN": "请选择 Harness", en: "Choose a Harness" },
   "path.field.noHarnessEmbedded": {
-    "zh-CN": "尚未登记本机 AI 引擎，请在本页「命途」扫描登记。",
-    en: "No local AI engine registered yet. Scan local AI engines in Path of AI.",
+    "zh-CN": "尚未登记本机 AI 引擎，请在本页「身份」扫描登记。",
+    en: "No local AI engine registered yet. Scan local AI engines in Identities.",
   },
   "path.field.noHarnessStandalone": {
     "zh-CN": "尚未登记本机 AI 引擎，请在本页点击「扫描引擎」扫描登记。",
@@ -281,7 +281,7 @@ const PATH_MESSAGES = {
   "path.account.createdNotice": { "zh-CN": "已创建官方账号「{label}」，完成登录后将自动绑定；也可随时在账号列表中重试登录。", en: "Created account “{label}”. It will bind once sign-in finishes, or retry anytime from the pool." },
   "path.account.refreshed": { "zh-CN": "账号登录状态已刷新：{state}。", en: "Account sign-in status refreshed: {state}." },
   "path.account.missing": { "zh-CN": "绑定的官方账号「{id}」不存在，请改选其他账号或切换供能方式。", en: "Referenced official account “{id}” was not found. Pick another account or change supply mode." },
-  "path.account.noLogoutNote": { "zh-CN": "退出登录、改名与删除账号统一在「命途 → 官方账号」中操作。", en: "Sign out, rename, and delete accounts in Path of AI → Accounts." },
+  "path.account.noLogoutNote": { "zh-CN": "退出登录、改名与删除账号统一在「身份 → 官方账号」中操作。", en: "Sign out, rename, and delete accounts in Identities → Accounts." },
   "path.field.tagsCreateHint": {
     "zh-CN": "仅本机生效，保存新身份时一并写入本机标签侧车。",
     en: "Local only. Written to the private tag sidecar when creating this identity.",
@@ -396,7 +396,7 @@ const PATH_MESSAGES = {
   "path.native.loadFailed": { "zh-CN": "读取失败，点击重试", en: "Failed to load. Click to retry" },
 
   "path.err.IDENTITY_LOGIN_UNSUPPORTED": { "zh-CN": "所选 Harness 适配器不支持 Hikoo 托管官方账号。", en: "The selected Harness adapter does not support managed official accounts." },
-  "path.err.LOGIN_REQUIRED": { "zh-CN": "所绑定的官方账号尚未完成登录，请先在「命途」完成登录后再启动会话。", en: "The bound official account is not signed in yet. Sign in under Path of AI before starting a session." },
+  "path.err.LOGIN_REQUIRED": { "zh-CN": "所绑定的官方账号尚未完成登录，请先在「身份」完成登录后再启动会话。", en: "The bound official account is not signed in yet. Sign in under Identities before starting a session." },
   "path.err.GATEWAY_LOGIN_NOT_APPLICABLE": { "zh-CN": "该身份已绑定模型网关，不适用本机或官方账号登录。", en: "Bound to a model gateway; native or official account login does not apply." },
   "path.err.IDENTITY_DESKTOP_UNSUPPORTED": { "zh-CN": "绑定 Hikoo 官方账号的身份使用隔离配置，无法直接打开原生桌面端。", en: "Identities bound to a managed official account use an isolated profile and cannot launch the native desktop app." },
   "path.err.IDENTITY_TAGS_LIMIT": { "zh-CN": "旧标签与旧分类合并超过 32 项，请先在「我的标签」整理至 32 项以内后再保存。", en: "Combined legacy tags and categories exceed 32 items. Trim them to 32 or fewer in Private Tags before saving." },
@@ -474,7 +474,7 @@ const PATH_MESSAGES = {
   "path.avatar.errNoBridge": { "zh-CN": "当前未连接到 Hikoo 底座，无法导入本地头像。", en: "Not connected to Hikoo host; cannot import local avatar." },
   "path.avatar.errEmptyUri": { "zh-CN": "头像导入未返回有效地址。", en: "Avatar import did not return a valid URI." },
 
-  "path.drawer.copyEyebrow": { "zh-CN": "派生身份声明 · 命途", en: "Duplicate Identity · Path of AI" },
+  "path.drawer.copyEyebrow": { "zh-CN": "派生身份声明 · 身份", en: "Duplicate Identity · Identities" },
   "path.drawer.copyTitle": { "zh-CN": "复制「{name}」", en: "Duplicate “{name}”" },
   "path.drawer.copySuffix": { "zh-CN": "{name} 副本", en: "{name} Copy" },
   "path.drawer.copyNotice": { "zh-CN": "只复制身份声明字段。新身份不会继承原身份的浏览器资料或登录状态。", en: "Copies only declarative fields. Browser profiles and login sessions are never inherited." },
@@ -482,7 +482,7 @@ const PATH_MESSAGES = {
   "path.drawer.newIdPlaceholder": { "zh-CN": "例如 daily-dev-copy", en: "e.g. daily-dev-copy" },
   "path.drawer.copyName": { "zh-CN": "显示名称（可选）", en: "Display Name (Optional)" },
   "path.drawer.copySubmit": { "zh-CN": "创建副本", en: "Create Copy" },
-  "path.drawer.removeEyebrow": { "zh-CN": "删除身份声明 · 命途", en: "Delete Identity · Path of AI" },
+  "path.drawer.removeEyebrow": { "zh-CN": "删除身份声明 · 身份", en: "Delete Identity · Identities" },
   "path.drawer.removeTitle": { "zh-CN": "删除「{name}」", en: "Delete “{name}”" },
   "path.drawer.removeConfirmTitle": { "zh-CN": "确认删除身份「{name}」？", en: "Delete identity “{name}”?" },
   "path.drawer.removeConfirmText": {
@@ -567,7 +567,7 @@ const PATH_MESSAGES = {
     en: "Market of AI plugin is unavailable; cannot open publish.",
   },
 
-  "path.guide.title": { "zh-CN": "命途 · 速查指引", en: "Path of AI · Quick Guide" },
+  "path.guide.title": { "zh-CN": "身份 · 速查指引", en: "Identities · Quick Guide" },
   "path.guide.subtitle": {
     "zh-CN": "管理你电脑上的 AI 工具，并给它们设定「身份」：用哪个账号、哪个模型、什么提示词。",
     en: "Manage the AI tools on this computer and give them identities — which account, which model, which prompts.",
@@ -658,7 +658,15 @@ const PATH_MESSAGES = {
     "zh-CN": "与下方官方账号 Token 消耗互相呼应，点击账号可跳转配置",
     en: "Paired with token usage below; click an account to open its settings",
   },
-  "path.usage.quotaBandCount": { "zh-CN": "{count} 个有配额账号", en: "{count} accounts with quota" },
+  "path.usage.quotaBandCount": { "zh-CN": "{count} 个有配额账号", en: { one: "{count} account with quota", other: "{count} accounts with quota" } },
+  "path.usage.quotaBandCountWithAuth": {
+    "zh-CN": "{count} 个有配额账号 · {authCount} 个凭据异常",
+    en: "{count} with quota · {authCount} auth error",
+  },
+  "path.usage.quotaBandAuthOnly": {
+    "zh-CN": "{count} 个账号凭据异常",
+    en: { one: "{count} account needs sign-in", other: "{count} accounts need sign-in" },
+  },
   "path.usage.jumpAccountTitle": { "zh-CN": "前往「身份」查看 {name} 的账号配置", en: "Manage {name} in Identities" },
   "path.usage.refreshQuotaTitle": { "zh-CN": "手动刷新 {name} 的配额状态", en: "Refresh quota for {name}" },
 

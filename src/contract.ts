@@ -7,7 +7,7 @@ import {
 export type { AdapterCapabilitySummary, CoreIdentityRef, CoreIdentityIssue, CoreIdentityItem } from '@hikoo-core/ai-law-contracts';
 
 export const PLUGIN_ID = 'hikoo.path-of-ai';
-export const PLUGIN_NAME = '命途 · Path of AI';
+export const PLUGIN_NAME = '身份 · Identities';
 
 export const IDENTITY_METHODS = [
   'identities.list',

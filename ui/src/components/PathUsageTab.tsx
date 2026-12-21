@@ -4,7 +4,6 @@ import {
   accountQuotaToDisplaySnapshot,
   Button,
   formatHarnessAccountDisplayLabel,
-  hasVisibleQuota,
   QuotaInlineBadge,
   QuotaMetricGrid,
   quotaToDisplaySnapshot,
@@ -22,6 +21,7 @@ import {
   type UsageDashboardDataSource,
   type UsageDimensionGroupBy,
 } from "@hikoo-core/ai-weaver-ui/react";
+import { summarizeQuotaBandAccounts } from "../../../src/quota-auto-refresh.js";
 import { pt } from "../i18n.js";
 import type { IdentityCatalog } from "../identity-model.js";
 import { useHarnessAccounts } from "../useHarnessAccounts.js";
@@ -86,8 +86,12 @@ function PathUsageTabBody({
     [harnessByTargetId],
   );
 
-  const quotaStripAccounts = useMemo(
-    () => accounts.filter((acc) => hasVisibleQuota(acc.quota, poolNowMs)),
+  const {
+    visible: quotaStripAccounts,
+    validQuotaCount,
+    authErrorCount,
+  } = useMemo(
+    () => summarizeQuotaBandAccounts(accounts, poolNowMs),
     [accounts, poolNowMs],
   );
 
@@ -147,7 +151,11 @@ function PathUsageTabBody({
             <span className="sp-meta">{pt("path.usage.quotaBandSub")}</span>
           </div>
           <span className="sp-meta sp-mono">
-            {pt("path.usage.quotaBandCount", { count: quotaStripAccounts.length })}
+            {validQuotaCount > 0 && authErrorCount > 0
+              ? pt("path.usage.quotaBandCountWithAuth", { count: validQuotaCount, authCount: authErrorCount })
+              : validQuotaCount === 0 && authErrorCount > 0
+                ? pt("path.usage.quotaBandAuthOnly", { count: authErrorCount })
+                : pt("path.usage.quotaBandCount", { count: validQuotaCount })}
           </span>
         </div>
 
