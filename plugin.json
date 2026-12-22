@@ -3,7 +3,7 @@
   "protocolMajor": 1,
   "id": "hikoo.path-of-ai",
   "name": "身份 · Identities",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "kind": "composite",
   "description": "Manage open identities without copying native login or browser data.",
   "privileges": [
