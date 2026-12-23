@@ -37,7 +37,7 @@ import { CliWorkbench, type CliLoginRedirectTarget } from "@hikoo-core/ai-weaver
 import { pt } from "./i18n.js";
 import { normalizeBaseSubTab, normalizeDerivedSubTab } from "../../src/focus-routing.js";
 import { buildIdentityMoreActions } from "../../src/identity-actions.js";
-import { refKey, type IdentityCatalog, type IdentityItem } from "./identity-model.js";
+import { refKey } from "./identity-model.js";
 import { PathUsageTab } from "./components/PathUsageTab.js";
 
 type PathTabId = "identities" | "harness" | "usage" | "cli-workbench" | "settings";
@@ -45,7 +45,7 @@ type PathMarketView = "none" | "identities" | "harness";
 const PATH_TABS: readonly PathTabId[] = ["identities", "harness", "usage", "cli-workbench", "settings"];
 const PATH_MARKET_VIEWS: readonly PathMarketView[] = ["none", "identities", "harness"];
 
-const EMPTY_CATALOG: IdentityCatalog = {
+const EMPTY_CATALOG: IdentityCatalogResponse = {
   identities: [],
   harnesses: [],
   tools: [],
@@ -68,7 +68,7 @@ function IdentityAppInner() {
   const toast = usePaperToast();
 
   const [tab, setTab] = usePersistedSubView<PathTabId>("hikoo.subview.path.tab", PATH_TABS, "identities");
-  const [catalog, setCatalog] = useState<IdentityCatalog>(EMPTY_CATALOG);
+  const [catalog, setCatalog] = useState<IdentityCatalogResponse>(EMPTY_CATALOG);
   const [lastSync, setLastSync] = useState<Date | null>(null);
 
   const [workbenchRefreshKey, setWorkbenchRefreshKey] = useState(0);
@@ -82,8 +82,8 @@ function IdentityAppInner() {
 
   const focusSeqRef = useRef(0);
   const catalogSeqRef = useRef(0);
-  const inFlightCatalogRef = useRef<Promise<IdentityCatalog> | null>(null);
-  const catalogRef = useRef<IdentityCatalog>(catalog);
+  const inFlightCatalogRef = useRef<Promise<IdentityCatalogResponse> | null>(null);
+  const catalogRef = useRef<IdentityCatalogResponse>(catalog);
   catalogRef.current = catalog;
   const lastSyncRef = useRef<Date | null>(lastSync);
   lastSyncRef.current = lastSync;
@@ -95,7 +95,7 @@ function IdentityAppInner() {
     action?: string;
   } | null>(null);
 
-  const commitCatalog = useCallback((next: IdentityCatalog) => {
+  const commitCatalog = useCallback((next: IdentityCatalogResponse) => {
     const now = new Date();
     catalogRef.current = next;
     lastSyncRef.current = now;
@@ -103,48 +103,49 @@ function IdentityAppInner() {
     setLastSync(now);
   }, []);
 
-  const loadCatalogShared = useCallback((): Promise<IdentityCatalogResponse> => {
-    if (!bridge) {
-      return Promise.reject(new Error("UI bridge unavailable."));
-    }
-    const existing = inFlightCatalogRef.current;
-    if (existing) {
-      return existing as unknown as Promise<IdentityCatalogResponse>;
-    }
-    const seq = ++catalogSeqRef.current;
-    const req = bridge
-      .invoke<IdentityCatalog>("core.identities.catalog", { includeDocument: true })
-      .then((next) => {
-        if (seq === catalogSeqRef.current) {
-          commitCatalog(next);
+  const loadCatalogShared = useCallback(
+    (opts?: { forceFresh?: boolean }): Promise<IdentityCatalogResponse> => {
+      if (!bridge) {
+        return Promise.reject(new Error("UI bridge unavailable."));
+      }
+      if (!opts?.forceFresh) {
+        const existing = inFlightCatalogRef.current;
+        if (existing) {
+          return existing;
         }
-        return next;
-      })
-      .finally(() => {
-        if (inFlightCatalogRef.current === req) {
-          inFlightCatalogRef.current = null;
-        }
-      });
-    inFlightCatalogRef.current = req;
-    return req as unknown as Promise<IdentityCatalogResponse>;
-  }, [bridge, commitCatalog]);
-
-  const handleWorkbenchCatalogLoaded = useCallback(
-    (next: IdentityCatalogResponse) => {
-      commitCatalog(next as unknown as IdentityCatalog);
+      }
+      const seq = ++catalogSeqRef.current;
+      const req = bridge
+        .invoke<IdentityCatalogResponse>("core.identities.catalog", { includeDocument: true })
+        .then((next) => {
+          if (seq === catalogSeqRef.current) {
+            commitCatalog(next);
+          }
+          return next;
+        })
+        .finally(() => {
+          if (inFlightCatalogRef.current === req) {
+            inFlightCatalogRef.current = null;
+          }
+        });
+      inFlightCatalogRef.current = req;
+      return req;
     },
-    [commitCatalog],
+    [bridge, commitCatalog],
   );
 
-  const refreshSummary = useCallback(async (): Promise<IdentityCatalog | null> => {
-    if (!bridge) return null;
-    try {
-      return (await loadCatalogShared()) as unknown as IdentityCatalog;
-    } catch {
-      // Workbench displays inline error notices.
-      return null;
-    }
-  }, [bridge, loadCatalogShared]);
+  const refreshSummary = useCallback(
+    async (opts?: { forceFresh?: boolean }): Promise<IdentityCatalogResponse | null> => {
+      if (!bridge) return null;
+      try {
+        return await loadCatalogShared(opts);
+      } catch {
+        // Workbench displays inline error notices.
+        return null;
+      }
+    },
+    [bridge, loadCatalogShared],
+  );
 
   const workbenchActive = tab === "identities" && marketOpen === "none";
   useEffect(() => {
@@ -237,7 +238,7 @@ function IdentityAppInner() {
       const targetId = focus.itemId;
       const baseSubTab = normalizeBaseSubTab(focus.tab) ?? (focus.action === "login" ? "accounts" : undefined);
       const derivedSubTab = normalizeDerivedSubTab(focus.tab);
-      const resolveAndApplyTarget = (source: IdentityCatalog): boolean => {
+      const resolveAndApplyTarget = (source: IdentityCatalogResponse): boolean => {
         const derivedItem = source.identities.find((item) => !item.default && item.ref.identity === targetId);
         if (derivedItem) {
           if (focus.action === "login" && derivedItem.harnessId && !derivedItem.gateway) {
@@ -247,7 +248,7 @@ function IdentityAppInner() {
           openLocalIdentity(targetId, derivedSubTab);
           return true;
         }
-        if (source.harnesses.some((h) => h.id === targetId)) {
+        if ((source.harnesses ?? []).some((h) => h.id === targetId)) {
           focusWorkbench({ harness: targetId }, baseSubTab);
           return true;
         }
@@ -411,7 +412,6 @@ function IdentityAppInner() {
               focusRequest={workbenchFocus}
               refreshKey={workbenchRefreshKey}
               loadCatalog={loadCatalogShared}
-              onCatalogLoaded={handleWorkbenchCatalogLoaded}
               onOpenMarket={() => {
                 setTab("identities");
                 setMarketOpen("identities");
@@ -432,12 +432,12 @@ function IdentityAppInner() {
               onUserSelect={clearPendingFocus}
               onChanged={(change) => {
                 if (change?.savedIdentity) {
-                  const saved = change.savedIdentity as unknown as IdentityItem;
+                  const saved = change.savedIdentity;
                   const savedKey = refKey(saved.ref);
                   catalogSeqRef.current += 1;
                   inFlightCatalogRef.current = null;
                   setCatalog((prev) => {
-                    const next: IdentityCatalog = {
+                    const next: IdentityCatalogResponse = {
                       ...prev,
                       identities: prev.identities.map((entry) => (refKey(entry.ref) === savedKey ? saved : entry)),
                     };
@@ -447,7 +447,7 @@ function IdentityAppInner() {
                   setLastSync(new Date());
                   return;
                 }
-                // Non-save mutations inside IdentityWorkbench already ran loadAll() -> loadCatalogShared -> onCatalogLoaded.
+                inFlightCatalogRef.current = null;
                 setHarnessRefreshKey((n) => n + 1);
               }}
             />
@@ -471,7 +471,7 @@ function IdentityAppInner() {
                 setMarketOpen("harness");
               }}
               onChanged={() => {
-                void refreshSummary();
+                void refreshSummary({ forceFresh: true });
                 setWorkbenchRefreshKey((n) => n + 1);
               }}
             />
@@ -486,7 +486,7 @@ function IdentityAppInner() {
       content: (
         <PathUsageTab
           active={tab === "usage"}
-          harnesses={catalog.harnesses}
+          harnesses={catalog.harnesses ?? []}
           adapterCapabilities={catalog.adapterCapabilities}
           refreshSeq={usageRefreshSeq}
           onOpenHarnessAccounts={(harnessId) => focusWorkbench({ harness: harnessId }, "accounts")}
@@ -528,7 +528,8 @@ function IdentityAppInner() {
 
   const pathEmpty = lastSync !== null && counts.custom === 0;
   const guide = useProgressiveGuideState("hikoo.guide.path", pathEmpty);
-  const firstHarness = catalog.harnesses[0];
+  const catalogHarnesses = catalog.harnesses ?? [];
+  const firstHarness = catalogHarnesses[0];
   const hasMarketIdentity = useMemo(
     () => catalog.identities.some((item) => Boolean(item.fromMarket)),
     [catalog.identities],
@@ -542,7 +543,7 @@ function IdentityAppInner() {
         required: true,
         title: pt("path.guide.sScanTitle"),
         detail: firstHarness
-          ? pt("path.guide.sScanReady", { count: catalog.harnesses.length })
+          ? pt("path.guide.sScanReady", { count: catalogHarnesses.length })
           : pt("path.guide.sScanEmpty"),
         status: firstHarness ? "ready" : "pending",
         actionLabel: pt("path.guide.sScanAction"),
@@ -568,7 +569,7 @@ function IdentityAppInner() {
         },
       },
     ];
-  }, [catalog.harnesses.length, counts.custom, firstHarness, focusWorkbenchScan, hasMarketIdentity, locale]);
+  }, [catalogHarnesses.length, counts.custom, firstHarness, focusWorkbenchScan, hasMarketIdentity, locale]);
 
   const guideBand = guide.open ? (
     <ProgressiveGuidePanel

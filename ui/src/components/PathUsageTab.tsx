@@ -29,7 +29,7 @@ import { useHarnessAccounts } from "../useHarnessAccounts.js";
 
 export interface PathUsageTabProps {
   active: boolean;
-  harnesses: IdentityCatalog["harnesses"];
+  harnesses: readonly { id: string; targetId: string }[];
   adapterCapabilities?: IdentityCatalog["adapterCapabilities"];
   refreshSeq: number;
   onOpenHarnessAccounts: (harnessId: string) => void;
@@ -72,7 +72,7 @@ function PathUsageTabBody({
   const poolNowMs = useAccountPoolExpiryClock(accounts);
 
   const harnessByTargetId = useMemo(() => {
-    const map = new Map<string, IdentityCatalog["harnesses"][number]>();
+    const map = new Map<string, { id: string; targetId: string }>();
     for (const item of harnesses) {
       if (item.targetId && !map.has(item.targetId)) {
         map.set(item.targetId, item);
