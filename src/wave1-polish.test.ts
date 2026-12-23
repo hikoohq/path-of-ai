@@ -1,5 +1,8 @@
 import * as assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import type { HarnessAccountSummary } from "@hikoo-core/ai-law-contracts";
 import {
   resolveHarnessProbeStatus,
@@ -7,6 +10,8 @@ import {
 } from "@hikoo-core/ai-weaver-ui/react";
 import { normalizeBaseSubTab, normalizeDerivedSubTab } from "./focus-routing.js";
 import { summarizeQuotaBandAccounts } from "./quota-auto-refresh.js";
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 describe("path-of-ai quota display and identity navigation", () => {
   it("#19: summarizeQuotaBandAccounts excludes auth and unsupported errors from validQuotaCount while retaining auth cards for action", () => {
@@ -93,5 +98,19 @@ describe("path-of-ai quota display and identity navigation", () => {
     });
     assert.equal(probeFailed.probeFailed, true);
     assert.equal(probeFailed.isDesktopEngine, false);
+  });
+
+  it("v0.1.6: routes embedded CLI launch to written-chat cli-groups with cwd while keeping standalone cli-workbench tab", () => {
+    const src = readFileSync(resolve(REPO_ROOT, "ui/src/IdentityApp.tsx"), "utf8");
+    const idx = src.indexOf("const handleIdentityLaunched = useCallback");
+    assert.ok(idx >= 0);
+    const block = src.slice(idx, idx + 1100);
+    assert.match(block, /pageId:\s*"written-chat"/);
+    assert.match(block, /tab:\s*"cli-groups"/);
+    assert.match(block, /result\.cwd/);
+    assert.doesNotMatch(block, /pageId:\s*"cli-workbench"/);
+    assert.match(block, /surface === "standalone"/);
+    assert.match(block, /setTab\("cli-workbench"\)/);
+    assert.match(src, /<CliWorkbench[\s\S]*surface="standalone"/);
   });
 });
