@@ -119,6 +119,18 @@ export class Identities {
       localBindings: { harness, targetId, gateway, accountId, ...(accountPool && { accountPool }) } };
   }
 
+  async marketExists(ids: readonly string[]) {
+    return { exists: Object.fromEntries(await Promise.all([...new Set(ids)].map(async id => {
+      try {
+        await requireIdentityFile(this.home, id);
+        return [id, true] as const;
+      } catch (error) {
+        if (isVortexError(error) && error.code === 'NOT_FOUND') return [id, false] as const;
+        throw error;
+      }
+    }))) };
+  }
+
   private async validateInitialBindings({ harness: id, gateway, accountId, accountPool }: InitialBindings) {
     if (gateway && accountId) throw invalidArgument('An identity cannot use both a Harness account and a gateway.');
     if (accountPool !== undefined && typeof accountPool !== 'boolean') throw invalidArgument('accountPool must be a boolean.');

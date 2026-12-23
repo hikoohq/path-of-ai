@@ -15,6 +15,7 @@ export const IDENTITY_METHODS = [
   'identities.save',
   'identities.userTags.set',
   'market.identities.export',
+  'market.identities.exists',
   'market.identities.apply',
   'identities.copy',
   'identities.remove',

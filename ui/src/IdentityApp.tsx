@@ -27,6 +27,7 @@ import {
   type DerivedIdentitySubTab,
   type GuideStep,
   type HarnessManagerFocusRequest,
+  type IdentityCatalogResponse,
   type IdentityQuickLaunchResult,
   type IdentityWorkbenchFocusRequest,
   type IdentityWorkbenchItem,
@@ -81,8 +82,11 @@ function IdentityAppInner() {
 
   const focusSeqRef = useRef(0);
   const catalogSeqRef = useRef(0);
+  const inFlightCatalogRef = useRef<Promise<IdentityCatalog> | null>(null);
   const catalogRef = useRef<IdentityCatalog>(catalog);
   catalogRef.current = catalog;
+  const lastSyncRef = useRef<Date | null>(lastSync);
+  lastSyncRef.current = lastSync;
   const pendingFocusRef = useRef<{
     seq: number;
     itemId: string;
@@ -91,25 +95,64 @@ function IdentityAppInner() {
     action?: string;
   } | null>(null);
 
+  const commitCatalog = useCallback((next: IdentityCatalog) => {
+    const now = new Date();
+    catalogRef.current = next;
+    lastSyncRef.current = now;
+    setCatalog(next);
+    setLastSync(now);
+  }, []);
+
+  const loadCatalogShared = useCallback((): Promise<IdentityCatalogResponse> => {
+    if (!bridge) {
+      return Promise.reject(new Error("UI bridge unavailable."));
+    }
+    const existing = inFlightCatalogRef.current;
+    if (existing) {
+      return existing as unknown as Promise<IdentityCatalogResponse>;
+    }
+    const seq = ++catalogSeqRef.current;
+    const req = bridge
+      .invoke<IdentityCatalog>("core.identities.catalog", { includeDocument: true })
+      .then((next) => {
+        if (seq === catalogSeqRef.current) {
+          commitCatalog(next);
+        }
+        return next;
+      })
+      .finally(() => {
+        if (inFlightCatalogRef.current === req) {
+          inFlightCatalogRef.current = null;
+        }
+      });
+    inFlightCatalogRef.current = req;
+    return req as unknown as Promise<IdentityCatalogResponse>;
+  }, [bridge, commitCatalog]);
+
+  const handleWorkbenchCatalogLoaded = useCallback(
+    (next: IdentityCatalogResponse) => {
+      commitCatalog(next as unknown as IdentityCatalog);
+    },
+    [commitCatalog],
+  );
+
   const refreshSummary = useCallback(async (): Promise<IdentityCatalog | null> => {
     if (!bridge) return null;
-    const seq = ++catalogSeqRef.current;
     try {
-      const next = await bridge.invoke<IdentityCatalog>("core.identities.catalog", { includeDocument: true });
-      if (seq !== catalogSeqRef.current) return null;
-      catalogRef.current = next;
-      setCatalog(next);
-      setLastSync(new Date());
-      return next;
+      return (await loadCatalogShared()) as unknown as IdentityCatalog;
     } catch {
       // Workbench displays inline error notices.
       return null;
     }
-  }, [bridge]);
+  }, [bridge, loadCatalogShared]);
 
+  const workbenchActive = tab === "identities" && marketOpen === "none";
   useEffect(() => {
+    // Default "identities" view fetches catalog once through IdentityWorkbench via loadCatalogShared;
+    // non-identities initial sub-views fetch on demand when catalog has not been loaded yet.
+    if (!bridge || workbenchActive || lastSyncRef.current !== null) return;
     void refreshSummary();
-  }, [refreshSummary]);
+  }, [bridge, refreshSummary, workbenchActive]);
 
   const clearPendingFocus = useCallback(() => {
     pendingFocusRef.current = null;
@@ -258,7 +301,6 @@ function IdentityAppInner() {
       setMarketOpen("none");
       setTab(next);
       if (next === "identities") {
-        void refreshSummary();
         setWorkbenchRefreshKey((n) => n + 1);
       } else if (next === "harness") {
         void refreshSummary();
@@ -365,9 +407,11 @@ function IdentityAppInner() {
           <div className="sp-instrument path-instrument">
             <IdentityWorkbench
               surface={surface}
-              active={tab === "identities" && marketOpen === "none"}
+              active={workbenchActive}
               focusRequest={workbenchFocus}
               refreshKey={workbenchRefreshKey}
+              loadCatalog={loadCatalogShared}
+              onCatalogLoaded={handleWorkbenchCatalogLoaded}
               onOpenMarket={() => {
                 setTab("identities");
                 setMarketOpen("identities");
@@ -391,6 +435,7 @@ function IdentityAppInner() {
                   const saved = change.savedIdentity as unknown as IdentityItem;
                   const savedKey = refKey(saved.ref);
                   catalogSeqRef.current += 1;
+                  inFlightCatalogRef.current = null;
                   setCatalog((prev) => {
                     const next: IdentityCatalog = {
                       ...prev,
@@ -402,7 +447,7 @@ function IdentityAppInner() {
                   setLastSync(new Date());
                   return;
                 }
-                void refreshSummary();
+                // Non-save mutations inside IdentityWorkbench already ran loadAll() -> loadCatalogShared -> onCatalogLoaded.
                 setHarnessRefreshKey((n) => n + 1);
               }}
             />

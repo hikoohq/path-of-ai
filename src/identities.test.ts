@@ -1,9 +1,30 @@
 import { strict as assert } from 'node:assert';
+import { mkdir, symlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { notFound, type RpcCallContext } from '@hikoo-core/ai-law-contracts';
 import { parseJson, type Document, type Identity } from '@hikoo-core/ai-scroll-spec';
 import { aiPathPlugin } from './plugin.js';
 import { temporaryHome } from './testing/home.js';
+
+test('market identity existence checks the local file without invoking Core', async t => {
+  const home = await temporaryHome(t), directory = join(home, 'identities');
+  await mkdir(directory, { recursive: true });
+  const file = join(directory, 'existing.json');
+  await writeFile(file, '{');
+  await symlink(file, join(directory, 'link.json'));
+  const plugin = await aiPathPlugin.activate({ pluginId: aiPathPlugin.manifest.id, homeDir: home, dataDir: home, configDir: home, cacheDir: home, logger: console,
+    host: { async callCapability() { throw new Error('Existence must stay local.'); },
+      listCapabilityProviders: () => [], listCapabilities: () => [], emitEvent() {}, onEvent: () => () => undefined } });
+  t.after(() => plugin.dispose?.());
+  const exists = plugin.methods!['market.identities.exists'];
+  const market = { callerKind: 'plugin', callerId: 'hikoo.market', callerPrivileges: ['market'] } as const;
+  assert.deepEqual(await exists({ ids: ['existing', 'missing', 'constructor', 'existing'] }, market),
+    { exists: { existing: true, missing: false, constructor: false } });
+  await assert.rejects(async () => exists({ ids: ['link'] }, market), { code: 'INVALID_ARGUMENT' });
+  await assert.rejects(async () => exists({ ids: Array(501).fill('existing') }, market), { code: 'INVALID_ARGUMENT' });
+  await assert.rejects(async () => exists({ ids: ['existing'] }, { callerKind: 'plugin', callerId: 'other' }), { code: 'FORBIDDEN' });
+});
 
 test('Path relays identity quota buckets from Core catalog and get with caller checks', async t => {
   const home = await temporaryHome(t);

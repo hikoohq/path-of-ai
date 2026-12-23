@@ -95,6 +95,11 @@ export const aiPathPlugin: PluginModule = definePlugin(PLUGIN_MANIFEST, (context
         input: userTagsSchema,
         handler: (params) => service.setUserTags(params),
       }),
+      'market.identities.exists': rpcMethod({
+        access: { kind: 'plugin', allowPrivileges: ['market', 'evaluation'] },
+        input: z.strictObject({ ids: z.array(hikooIdSchema).max(500) }),
+        handler: ({ ids }) => service.marketExists(ids),
+      }),
       'market.identities.export': rpcMethod({
         access: { kind: 'plugin', allowPrivileges: ['market', 'evaluation'] },
         input: marketId,
