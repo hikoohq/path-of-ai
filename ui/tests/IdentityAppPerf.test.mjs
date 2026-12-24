@@ -103,7 +103,7 @@ async function loadPathHarness() {
           "export function __setInitialTab(t) { persistedTabOverride = t; }",
           "export function __getWorkbenchProps() { return lastWorkbenchProps; }",
           "export function __getPaperTabsProps() { return lastPaperTabsProps; }",
-          "export function __clearState() { listeners.clear(); persistedTabOverride = null; lastWorkbenchProps = null; lastPaperTabsProps = null; }",
+          "export function __clearState() { listeners.clear(); persistedTabOverride = null; lastWorkbenchProps = null; lastPaperTabsProps = null; pushedToasts.length = 0; }",
           "export function __emitEvent(topic, payload) {",
           "  const set = listeners.get(topic);",
           "  if (!set) return;",
@@ -121,7 +121,10 @@ async function loadPathHarness() {
           "export const ProgressiveGuidePanel = noop;",
           "export const StandaloneSettingsPanel = noop;",
           "export const SubPageShell = ({ children }) => children;",
-          "const stableToast = { push() {} };",
+          "const stableToast = { push(item) { pushedToasts.push(item); } };",
+          "const pushedToasts = [];",
+          "export function __getToasts() { return pushedToasts; }",
+          "export function __clearToasts() { pushedToasts.length = 0; }",
           "const stableGuide = { open: false, setOpen() {}, toggle() {}, needsAttention: false };",
           "export const useHostSurface = () => 'embedded';",
           "export const usePaperToast = () => stableToast;",
@@ -173,7 +176,7 @@ async function loadPathHarness() {
     stdin: {
       contents:
         'export { __reset, __beginRender, __flushEffects } from "react";\n' +
-        'export { __setBridge, __setInitialTab, __getWorkbenchProps, __getPaperTabsProps, __clearState, __emitEvent } from "@hikoo-core/ai-weaver-ui/react";\n' +
+        'export { __setBridge, __setInitialTab, __getWorkbenchProps, __getPaperTabsProps, __clearState, __emitEvent, __getToasts, __clearToasts } from "@hikoo-core/ai-weaver-ui/react";\n' +
         'export { IdentityApp } from "./IdentityApp.tsx";\n',
       resolveDir,
       loader: "tsx",
@@ -455,6 +458,147 @@ describe("Item 2: path-of-ai IdentityApp eliminates duplicate mount core.identit
       await new Promise((r) => setTimeout(r, 0));
 
       assert.equal(calls.filter((m) => m === "core.identities.catalog").length, 1);
+    } finally {
+      mod.__reset();
+      mod.__clearState();
+      globalThis.window = prevWindow;
+      globalThis.document = prevDocument;
+    }
+  });
+
+  it("#174 cold-start login deep-link follows newer catalog instead of reporting notFound from a superseded stale catalog read", async () => {
+    const mod = await loadPathHarness();
+    mod.__reset();
+    mod.__clearState();
+
+    const prevWindow = globalThis.window;
+    const prevDocument = globalThis.document;
+    globalThis.window = {
+      location: { hash: "", pathname: "/", search: "" },
+      history: { replaceState() {} },
+      addEventListener() {},
+      removeEventListener() {},
+      setTimeout,
+      clearTimeout,
+    };
+    globalThis.document = {
+      hidden: false,
+      documentElement: { lang: "zh-CN", dataset: {} },
+      addEventListener() {},
+      removeEventListener() {},
+    };
+
+    try {
+      const staleDef = createDeferred();
+      const freshDef = createDeferred();
+      let catalogCalls = 0;
+      mod.__setBridge({
+        invoke: async (method) => {
+          if (method === "core.identities.catalog") {
+            catalogCalls += 1;
+            return catalogCalls === 1 ? staleDef.promise : freshDef.promise;
+          }
+          return {};
+        },
+      });
+
+      const wrapper = mod.IdentityApp();
+      const Inner = wrapper.props.children.type;
+      const render = () => {
+        mod.__beginRender();
+        const tree = Inner();
+        mod.__flushEffects();
+        collectNodes(tree);
+        return tree;
+      };
+
+      render();
+      const wb = mod.__getWorkbenchProps();
+
+      // 1. Cold-start initial catalog read (V1, missing id-new) is in flight
+      const staleRead = wb.loadCatalog();
+      // 2. Deep-link shell.focus({ itemId: "id-new", action: "login" }) arrives and joins in-flight catalog read
+      mod.__emitEvent("shell.focus", { pageId: "plugin-hikoo-path-of-ai", itemId: "id-new", action: "login" });
+      render();
+      // 3. Concurrent forceFresh catalog read (V2, containing id-new) supersedes V1
+      const freshRead = wb.loadCatalog({ forceFresh: true });
+      assert.equal(catalogCalls, 2);
+
+      // Case A: Stale V1 resolves FIRST (before fresh V2 resolves) -> deep-link must follow V2, zero notFound toast!
+      staleDef.resolve({
+        identities: [{ id: "id-old", default: false, name: "Old", harnessId: "claude-cli", ref: { identity: "id-old" }, issues: [] }],
+        harnesses: [{ id: "claude-cli", name: "Claude" }],
+        tools: [],
+        gateways: [],
+        issues: [],
+      });
+      await new Promise((r) => setTimeout(r, 10));
+      assert.equal(mod.__getToasts().length, 0, "stale superseded catalog must not emit notFound warning toast");
+
+      freshDef.resolve({
+        identities: [
+          { id: "id-old", default: false, name: "Old", harnessId: "claude-cli", ref: { identity: "id-old" }, issues: [] },
+          { id: "id-new", default: false, name: "New", harnessId: "codex-cli", ref: { identity: "id-new" }, issues: [] },
+        ],
+        harnesses: [{ id: "claude-cli", name: "Claude" }, { id: "codex-cli", name: "Codex" }],
+        tools: [],
+        gateways: [],
+        issues: [],
+      });
+      await Promise.all([staleRead, freshRead]);
+      await new Promise((r) => setTimeout(r, 10));
+      render();
+
+      assert.equal(mod.__getToasts().length, 0, "deep-link must succeed without notFound toast");
+      const wbAfter = mod.__getWorkbenchProps();
+      assert.deepEqual(wbAfter?.focusRequest?.ref, { harness: "codex-cli" });
+      assert.equal(wbAfter?.focusRequest?.baseSubTab, "accounts");
+
+      // Case B: Fresh V4 commits FIRST, stale V3 resolves LATE -> deep-link joining V3 must still resolve against V4!
+      mod.__clearToasts();
+      const staleDef2 = createDeferred();
+      const freshDef2 = createDeferred();
+      let round2Calls = 0;
+      mod.__setBridge({
+        invoke: async (method) => {
+          if (method === "core.identities.catalog") {
+            round2Calls += 1;
+            return round2Calls === 1 ? staleDef2.promise : freshDef2.promise;
+          }
+          return {};
+        },
+      });
+      render();
+      const wb2 = mod.__getWorkbenchProps();
+      const staleRead2 = wb2.loadCatalog({ forceFresh: true });
+      mod.__emitEvent("shell.focus", { pageId: "plugin-hikoo-path-of-ai", itemId: "id-late", action: "login" });
+      render();
+      const freshRead2 = wb2.loadCatalog({ forceFresh: true });
+      freshDef2.resolve({
+        identities: [
+          { id: "id-late", default: false, name: "Late", harnessId: "gemini-cli", ref: { identity: "id-late" }, issues: [] },
+        ],
+        harnesses: [{ id: "gemini-cli", name: "Gemini" }],
+        tools: [],
+        gateways: [],
+        issues: [],
+      });
+      await freshRead2;
+      staleDef2.resolve({
+        identities: [],
+        harnesses: [],
+        tools: [],
+        gateways: [],
+        issues: [],
+      });
+      await staleRead2;
+      await new Promise((r) => setTimeout(r, 10));
+      render();
+
+      assert.equal(mod.__getToasts().length, 0, "late stale catalog must not emit notFound toast after fresh V4 committed");
+      const wbAfter2 = mod.__getWorkbenchProps();
+      assert.deepEqual(wbAfter2?.focusRequest?.ref, { harness: "gemini-cli" });
+      assert.equal(wbAfter2?.focusRequest?.baseSubTab, "accounts");
     } finally {
       mod.__reset();
       mod.__clearState();

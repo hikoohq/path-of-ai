@@ -115,14 +115,33 @@ function IdentityAppInner() {
         }
       }
       const seq = ++catalogSeqRef.current;
-      const req = bridge
+      const req: Promise<IdentityCatalogResponse> = bridge
         .invoke<IdentityCatalogResponse>("core.identities.catalog", { includeDocument: true })
-        .then((next) => {
-          if (seq === catalogSeqRef.current) {
-            commitCatalog(next);
-          }
-          return next;
-        })
+        .then(
+          (next) => {
+            if (seq === catalogSeqRef.current) {
+              commitCatalog(next);
+              return next;
+            }
+            const newer = inFlightCatalogRef.current;
+            if (newer && newer !== req) {
+              return newer;
+            }
+            return catalogRef.current;
+          },
+          (err) => {
+            if (seq !== catalogSeqRef.current) {
+              const newer = inFlightCatalogRef.current;
+              if (newer && newer !== req) {
+                return newer;
+              }
+              if (lastSyncRef.current !== null) {
+                return catalogRef.current;
+              }
+            }
+            throw err;
+          },
+        )
         .finally(() => {
           if (inFlightCatalogRef.current === req) {
             inFlightCatalogRef.current = null;
@@ -263,10 +282,20 @@ function IdentityAppInner() {
       setMarketOpen("none");
       setTab("identities");
       setWorkbenchRefreshKey((n) => n + 1);
-      void refreshSummary().then((fresh) => {
+      void refreshSummary().then(async (fresh) => {
+        let resolved = fresh;
+        while (inFlightCatalogRef.current) {
+          const active = inFlightCatalogRef.current;
+          try {
+            resolved = await active;
+          } catch {
+            break;
+          }
+          if (inFlightCatalogRef.current === active) break;
+        }
         if (pendingFocusRef.current?.seq !== reqSeq) return;
         pendingFocusRef.current = null;
-        const latest = fresh ?? catalogRef.current;
+        const latest = resolved ?? catalogRef.current;
         if (!resolveAndApplyTarget(latest)) {
           if (baseSubTab && focus.action !== "login") {
             focusWorkbench({ harness: targetId }, baseSubTab);
