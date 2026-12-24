@@ -83,6 +83,7 @@ function IdentityAppInner() {
   const focusSeqRef = useRef(0);
   const catalogSeqRef = useRef(0);
   const inFlightCatalogRef = useRef<Promise<IdentityCatalogResponse> | null>(null);
+  const latestCatalogErrorRef = useRef<unknown>(null);
   const catalogRef = useRef<IdentityCatalogResponse>(catalog);
   catalogRef.current = catalog;
   const lastSyncRef = useRef<Date | null>(lastSync);
@@ -97,6 +98,7 @@ function IdentityAppInner() {
 
   const commitCatalog = useCallback((next: IdentityCatalogResponse) => {
     const now = new Date();
+    latestCatalogErrorRef.current = null;
     catalogRef.current = next;
     lastSyncRef.current = now;
     setCatalog(next);
@@ -127,17 +129,28 @@ function IdentityAppInner() {
             if (newer && newer !== req) {
               return newer;
             }
-            return catalogRef.current;
+            if (latestCatalogErrorRef.current !== null) {
+              throw latestCatalogErrorRef.current;
+            }
+            if (lastSyncRef.current !== null) {
+              return catalogRef.current;
+            }
+            throw new Error("Catalog refresh failed.");
           },
           (err) => {
-            if (seq !== catalogSeqRef.current) {
-              const newer = inFlightCatalogRef.current;
-              if (newer && newer !== req) {
-                return newer;
-              }
-              if (lastSyncRef.current !== null) {
-                return catalogRef.current;
-              }
+            if (seq === catalogSeqRef.current) {
+              latestCatalogErrorRef.current = err;
+              throw err;
+            }
+            const newer = inFlightCatalogRef.current;
+            if (newer && newer !== req) {
+              return newer;
+            }
+            if (latestCatalogErrorRef.current !== null) {
+              throw latestCatalogErrorRef.current;
+            }
+            if (lastSyncRef.current !== null) {
+              return catalogRef.current;
             }
             throw err;
           },
@@ -282,28 +295,48 @@ function IdentityAppInner() {
       setMarketOpen("none");
       setTab("identities");
       setWorkbenchRefreshKey((n) => n + 1);
-      void refreshSummary().then(async (fresh) => {
-        let resolved = fresh;
+      void (async () => {
+        let resolved: IdentityCatalogResponse | null = null;
+        let loadFailed = false;
+        try {
+          resolved = await loadCatalogShared();
+        } catch {
+          loadFailed = true;
+        }
         while (inFlightCatalogRef.current) {
           const active = inFlightCatalogRef.current;
           try {
             resolved = await active;
+            loadFailed = false;
           } catch {
+            resolved = null;
+            loadFailed = true;
             break;
           }
           if (inFlightCatalogRef.current === active) break;
         }
         if (pendingFocusRef.current?.seq !== reqSeq) return;
         pendingFocusRef.current = null;
-        const latest = resolved ?? catalogRef.current;
-        if (!resolveAndApplyTarget(latest)) {
-          if (baseSubTab && focus.action !== "login") {
-            focusWorkbench({ harness: targetId }, baseSubTab);
-          } else {
-            toast.push({ tone: "warn", text: pt("path.focus.notFound", { id: targetId }) });
+        // #174 B12: Only emit identity notFound when a valid catalog succeeded and target is genuinely absent.
+        // If the latest catalog request failed (e.g. cold-start timeout), keep load-error/retry semantics.
+        if (resolved) {
+          if (!resolveAndApplyTarget(resolved)) {
+            if (baseSubTab && focus.action !== "login") {
+              focusWorkbench({ harness: targetId }, baseSubTab);
+            } else {
+              toast.push({ tone: "warn", text: pt("path.focus.notFound", { id: targetId }) });
+            }
+          }
+        } else if (!loadFailed && lastSyncRef.current !== null) {
+          if (!resolveAndApplyTarget(catalogRef.current)) {
+            if (baseSubTab && focus.action !== "login") {
+              focusWorkbench({ harness: targetId }, baseSubTab);
+            } else {
+              toast.push({ tone: "warn", text: pt("path.focus.notFound", { id: targetId }) });
+            }
           }
         }
-      });
+      })();
     }
   });
 

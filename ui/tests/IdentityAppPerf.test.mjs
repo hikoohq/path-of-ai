@@ -606,4 +606,92 @@ describe("Item 2: path-of-ai IdentityApp eliminates duplicate mount core.identit
       globalThis.document = prevDocument;
     }
   });
+
+  it("B12 (#174): cold-start latest catalog failure does not falsely report identity notFound or return fake empty catalog to superseded caller", async () => {
+    const mod = await loadPathHarness();
+    const prevWindow = globalThis.window;
+    const prevDocument = globalThis.document;
+    globalThis.window = {
+      location: { hash: "", pathname: "/", search: "" },
+      history: { replaceState() {} },
+      addEventListener() {},
+      removeEventListener() {},
+      setTimeout,
+      clearTimeout,
+    };
+    globalThis.document = {
+      hidden: false,
+      documentElement: { lang: "zh-CN", dataset: {} },
+      addEventListener() {},
+      removeEventListener() {},
+    };
+
+    const runFailureOrder = async (failV2First) => {
+      mod.__reset();
+      mod.__clearState();
+      const v1Def = createDeferred();
+      const v2Def = createDeferred();
+      let calls = 0;
+      mod.__setBridge({
+        invoke: async (method) => {
+          if (method === "core.identities.catalog") {
+            calls += 1;
+            return calls === 1 ? v1Def.promise : v2Def.promise;
+          }
+          return {};
+        },
+      });
+      const wrapper = mod.IdentityApp();
+      const Inner = wrapper.props.children.type;
+      const render = () => {
+        mod.__beginRender();
+        const tree = Inner();
+        mod.__flushEffects();
+        collectNodes(tree);
+        return tree;
+      };
+      render();
+      const wb = mod.__getWorkbenchProps();
+      const v1Read = wb.loadCatalog();
+      mod.__emitEvent("shell.focus", { pageId: "plugin-hikoo-path-of-ai", itemId: "id-new", action: "login" });
+      render();
+      const v2Read = wb.loadCatalog({ forceFresh: true });
+      assert.equal(calls, 2);
+
+      const v1Payload = {
+        identities: [{ id: "id-new", default: false, name: "New", harnessId: "codex-cli", ref: { identity: "id-new" }, issues: [] }],
+        harnesses: [{ id: "codex-cli", name: "Codex" }],
+        tools: [],
+        gateways: [],
+        issues: [],
+      };
+      if (failV2First) {
+        v2Def.reject(new Error("catalog timeout"));
+        await assert.rejects(v2Read, /catalog timeout/);
+        v1Def.resolve(v1Payload);
+        await assert.rejects(v1Read, /catalog timeout/, "B12: V1 caller must not receive fake empty catalog when V2 failed on cold start");
+      } else {
+        v1Def.resolve(v1Payload);
+        await new Promise((r) => setTimeout(r, 10));
+        v2Def.reject(new Error("catalog timeout"));
+        await assert.rejects(v2Read, /catalog timeout/);
+        await assert.rejects(v1Read, /catalog timeout/);
+      }
+      await new Promise((r) => setTimeout(r, 15));
+      render();
+
+      const notFoundToasts = mod.__getToasts().filter((item) => /未在本机目录中找到身份|not found/i.test(String(item?.text ?? "")));
+      assert.equal(notFoundToasts.length, 0, `B12 (failV2First=${failV2First}): catalog failure must never emit misleading identity notFound toast`);
+    };
+
+    try {
+      await runFailureOrder(false);
+      await runFailureOrder(true);
+    } finally {
+      mod.__reset();
+      mod.__clearState();
+      globalThis.window = prevWindow;
+      globalThis.document = prevDocument;
+    }
+  });
 });
