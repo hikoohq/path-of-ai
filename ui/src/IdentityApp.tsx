@@ -35,7 +35,12 @@ import {
 } from "@hikoo-core/ai-weaver-ui/react";
 import { CliWorkbench, type CliLoginRedirectTarget } from "@hikoo-core/ai-weaver-ui/terminal";
 import { pt } from "./i18n.js";
-import { normalizeBaseSubTab, normalizeDerivedSubTab } from "../../src/focus-routing.js";
+import {
+  normalizeBaseSubTab,
+  normalizeDerivedSubTab,
+  resolveHarnessIdFromManagedAccount,
+  resolveIdentityFocusTarget,
+} from "../../src/focus-routing.js";
 import { buildIdentityMoreActions } from "../../src/identity-actions.js";
 import { refKey } from "./identity-model.js";
 import { PathUsageTab } from "./components/PathUsageTab.js";
@@ -271,20 +276,20 @@ function IdentityAppInner() {
       const baseSubTab = normalizeBaseSubTab(focus.tab) ?? (focus.action === "login" ? "accounts" : undefined);
       const derivedSubTab = normalizeDerivedSubTab(focus.tab);
       const resolveAndApplyTarget = (source: IdentityCatalogResponse): boolean => {
-        const derivedItem = source.identities.find((item) => !item.default && item.ref.identity === targetId);
-        if (derivedItem) {
-          if (focus.action === "login" && derivedItem.harnessId && !derivedItem.gateway) {
-            focusWorkbench({ harness: derivedItem.harnessId }, "accounts");
-            return true;
-          }
-          openLocalIdentity(targetId, derivedSubTab);
+        const resolvedTarget = resolveIdentityFocusTarget({
+          targetId,
+          tab: focus.tab,
+          action: focus.action,
+          identities: source.identities,
+          harnesses: source.harnesses ?? [],
+        });
+        if (!resolvedTarget) return false;
+        if (resolvedTarget.kind === "workbench") {
+          focusWorkbench({ harness: resolvedTarget.harnessId }, resolvedTarget.subTab);
           return true;
         }
-        if ((source.harnesses ?? []).some((h) => h.id === targetId)) {
-          focusWorkbench({ harness: targetId }, baseSubTab);
-          return true;
-        }
-        return false;
+        openLocalIdentity(resolvedTarget.identityId, resolvedTarget.subTab);
+        return true;
       };
       if (resolveAndApplyTarget(catalogRef.current)) return;
       // Target not yet in parent catalog (cold start or newly downloaded identity):
@@ -316,25 +321,50 @@ function IdentityAppInner() {
           if (inFlightCatalogRef.current === active) break;
         }
         if (pendingFocusRef.current?.seq !== reqSeq) return;
-        pendingFocusRef.current = null;
+        const applyMissingTarget = async (source: IdentityCatalogResponse) => {
+          if (resolveAndApplyTarget(source)) {
+            if (pendingFocusRef.current?.seq === reqSeq) pendingFocusRef.current = null;
+            return;
+          }
+          // V18-33: Managed account quota alerts may carry an account UUID as itemId;
+          // reverse-lookup harnessAccounts.list before reporting not-found.
+          if (bridge) {
+            try {
+              const acctRes = await bridge.invoke<{ accounts?: Array<{ id: string; targetId?: string }> }>(
+                "harnessAccounts.list",
+                {},
+              );
+              if (pendingFocusRef.current?.seq !== reqSeq) return;
+              const matchedHarnessId = resolveHarnessIdFromManagedAccount({
+                targetId,
+                accounts: Array.isArray(acctRes?.accounts) ? acctRes.accounts : [],
+                harnesses: source.harnesses ?? [],
+              });
+              if (matchedHarnessId) {
+                pendingFocusRef.current = null;
+                focusWorkbench({ harness: matchedHarnessId }, baseSubTab ?? "accounts");
+                return;
+              }
+            } catch {
+              if (pendingFocusRef.current?.seq !== reqSeq) return;
+            }
+          }
+          if (pendingFocusRef.current?.seq !== reqSeq) return;
+          pendingFocusRef.current = null;
+          if (baseSubTab && focus.action !== "login") {
+            focusWorkbench({ harness: targetId }, baseSubTab);
+          } else {
+            toast.push({ tone: "warn", text: pt("path.focus.notFound", { id: targetId }) });
+          }
+        };
         // #174 B12: Only emit identity notFound when a valid catalog succeeded and target is genuinely absent.
         // If the latest catalog request failed (e.g. cold-start timeout), keep load-error/retry semantics.
         if (resolved) {
-          if (!resolveAndApplyTarget(resolved)) {
-            if (baseSubTab && focus.action !== "login") {
-              focusWorkbench({ harness: targetId }, baseSubTab);
-            } else {
-              toast.push({ tone: "warn", text: pt("path.focus.notFound", { id: targetId }) });
-            }
-          }
+          await applyMissingTarget(resolved);
         } else if (!loadFailed && lastSyncRef.current !== null) {
-          if (!resolveAndApplyTarget(catalogRef.current)) {
-            if (baseSubTab && focus.action !== "login") {
-              focusWorkbench({ harness: targetId }, baseSubTab);
-            } else {
-              toast.push({ tone: "warn", text: pt("path.focus.notFound", { id: targetId }) });
-            }
-          }
+          await applyMissingTarget(catalogRef.current);
+        } else {
+          pendingFocusRef.current = null;
         }
       })();
     }

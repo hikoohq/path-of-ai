@@ -8,7 +8,12 @@ import {
   resolveHarnessProbeStatus,
   resolveRequestedDerivedSubTab,
 } from "@hikoo-core/ai-weaver-ui/react";
-import { normalizeBaseSubTab, normalizeDerivedSubTab } from "./focus-routing.js";
+import {
+  normalizeBaseSubTab,
+  normalizeDerivedSubTab,
+  resolveHarnessIdFromManagedAccount,
+  resolveIdentityFocusTarget,
+} from "./focus-routing.js";
 import { summarizeQuotaBandAccounts } from "./quota-auto-refresh.js";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -112,5 +117,81 @@ describe("path-of-ai quota display and identity navigation", () => {
     assert.match(block, /surface === "standalone"/);
     assert.match(block, /setTab\("cli-workbench"\)/);
     assert.match(src, /<CliWorkbench[\s\S]*surface="standalone"/);
+  });
+
+  it("V18-33: resolves managed account UUIDs via harnessAccounts.list fallback to the engine accounts sub-tab", () => {
+    const uuid = "6f8a3c21-4b92-4e1a-9d07-8a1c3f5b2e10";
+    // 1) Matches installed harness by account.targetId
+    assert.equal(
+      resolveHarnessIdFromManagedAccount({
+        targetId: uuid,
+        accounts: [{ id: uuid, targetId: "codex-cli" }],
+        harnesses: [{ id: "codex-cli-local", targetId: "codex-cli" }],
+      }),
+      "codex-cli-local",
+    );
+    // 2) Falls back to account.targetId when harness is not installed in catalog yet
+    assert.equal(
+      resolveHarnessIdFromManagedAccount({
+        targetId: uuid,
+        accounts: [{ id: uuid, targetId: "codex-cli" }],
+        harnesses: [],
+      }),
+      "codex-cli",
+    );
+    // 3) Returns undefined for genuinely missing IDs
+    assert.equal(
+      resolveHarnessIdFromManagedAccount({
+        targetId: "unknown-id",
+        accounts: [{ id: uuid, targetId: "codex-cli" }],
+        harnesses: [{ id: "codex-cli-local", targetId: "codex-cli" }],
+      }),
+      undefined,
+    );
+    // 4) B09: explicit tab="accounts" routes to matching installed engine even when a derived identity shares the same ID
+    const sharedIdentities = [
+      { default: false, ref: { identity: "codex-cli" }, harnessId: "claude-code-cli" },
+      { default: false, ref: { identity: "writer" }, harnessId: "codex-cli" },
+    ];
+    const sharedHarnesses = [{ id: "codex-cli" }, { id: "claude-code-cli" }];
+    assert.deepEqual(
+      resolveIdentityFocusTarget({
+        targetId: "codex-cli",
+        tab: "accounts",
+        identities: sharedIdentities,
+        harnesses: sharedHarnesses,
+      }),
+      { kind: "workbench", harnessId: "codex-cli", subTab: "accounts" },
+    );
+    // Normal derived identity navigation (non-accounts tab) still opens the derived identity
+    assert.deepEqual(
+      resolveIdentityFocusTarget({
+        targetId: "codex-cli",
+        tab: "basic",
+        identities: sharedIdentities,
+        harnesses: sharedHarnesses,
+      }),
+      { kind: "derived", identityId: "codex-cli", subTab: "basic" },
+    );
+    // action="login" on a derived identity continues to route to that derived identity's owning harness accounts sub-tab
+    assert.deepEqual(
+      resolveIdentityFocusTarget({
+        targetId: "writer",
+        action: "login",
+        identities: sharedIdentities,
+        harnesses: sharedHarnesses,
+      }),
+      { kind: "workbench", harnessId: "codex-cli", subTab: "accounts" },
+    );
+    // Missing target returns null so IdentityApp proceeds to harnessAccounts.list fallback
+    assert.equal(
+      resolveIdentityFocusTarget({
+        targetId: uuid,
+        tab: "accounts",
+        identities: sharedIdentities,
+        harnesses: sharedHarnesses,
+      }),
+      null,
+    );
   });
 });
