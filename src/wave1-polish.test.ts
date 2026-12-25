@@ -8,7 +8,11 @@ import {
   resolveHarnessProbeStatus,
   resolveRequestedDerivedSubTab,
 } from "@hikoo-core/ai-weaver-ui/react";
-import { normalizeBaseSubTab, normalizeDerivedSubTab } from "./focus-routing.js";
+import {
+  normalizeBaseSubTab,
+  normalizeDerivedSubTab,
+  resolveHarnessIdFromManagedAccount,
+} from "./focus-routing.js";
 import { summarizeQuotaBandAccounts } from "./quota-auto-refresh.js";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -112,5 +116,41 @@ describe("path-of-ai quota display and identity navigation", () => {
     assert.match(block, /surface === "standalone"/);
     assert.match(block, /setTab\("cli-workbench"\)/);
     assert.match(src, /<CliWorkbench[\s\S]*surface="standalone"/);
+  });
+
+  it("V18-33: resolves managed account UUIDs via harnessAccounts.list fallback to the engine accounts sub-tab", () => {
+    const uuid = "6f8a3c21-4b92-4e1a-9d07-8a1c3f5b2e10";
+    // 1) Matches installed harness by account.targetId
+    assert.equal(
+      resolveHarnessIdFromManagedAccount({
+        targetId: uuid,
+        accounts: [{ id: uuid, targetId: "codex-cli" }],
+        harnesses: [{ id: "codex-cli-local", targetId: "codex-cli" }],
+      }),
+      "codex-cli-local",
+    );
+    // 2) Falls back to account.targetId when harness is not installed in catalog yet
+    assert.equal(
+      resolveHarnessIdFromManagedAccount({
+        targetId: uuid,
+        accounts: [{ id: uuid, targetId: "codex-cli" }],
+        harnesses: [],
+      }),
+      "codex-cli",
+    );
+    // 3) Returns undefined for genuinely missing IDs
+    assert.equal(
+      resolveHarnessIdFromManagedAccount({
+        targetId: "unknown-id",
+        accounts: [{ id: uuid, targetId: "codex-cli" }],
+        harnesses: [{ id: "codex-cli-local", targetId: "codex-cli" }],
+      }),
+      undefined,
+    );
+    // 4) IdentityApp wires harnessAccounts.list fallback and opens accounts sub-tab
+    const src = readFileSync(resolve(REPO_ROOT, "ui/src/IdentityApp.tsx"), "utf8");
+    assert.match(src, /harnessAccounts\.list/);
+    assert.match(src, /resolveHarnessIdFromManagedAccount/);
+    assert.match(src, /focusWorkbench\(\{\s*harness:\s*matchedHarnessId\s*\},\s*baseSubTab\s*\?\?\s*"accounts"\)/);
   });
 });
