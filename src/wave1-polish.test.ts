@@ -12,6 +12,7 @@ import {
   normalizeBaseSubTab,
   normalizeDerivedSubTab,
   resolveHarnessIdFromManagedAccount,
+  resolveIdentityFocusTarget,
 } from "./focus-routing.js";
 import { summarizeQuotaBandAccounts } from "./quota-auto-refresh.js";
 
@@ -147,10 +148,50 @@ describe("path-of-ai quota display and identity navigation", () => {
       }),
       undefined,
     );
-    // 4) IdentityApp wires harnessAccounts.list fallback and opens accounts sub-tab
-    const src = readFileSync(resolve(REPO_ROOT, "ui/src/IdentityApp.tsx"), "utf8");
-    assert.match(src, /harnessAccounts\.list/);
-    assert.match(src, /resolveHarnessIdFromManagedAccount/);
-    assert.match(src, /focusWorkbench\(\{\s*harness:\s*matchedHarnessId\s*\},\s*baseSubTab\s*\?\?\s*"accounts"\)/);
+    // 4) B09: explicit tab="accounts" routes to matching installed engine even when a derived identity shares the same ID
+    const sharedIdentities = [
+      { default: false, ref: { identity: "codex-cli" }, harnessId: "claude-code-cli" },
+      { default: false, ref: { identity: "writer" }, harnessId: "codex-cli" },
+    ];
+    const sharedHarnesses = [{ id: "codex-cli" }, { id: "claude-code-cli" }];
+    assert.deepEqual(
+      resolveIdentityFocusTarget({
+        targetId: "codex-cli",
+        tab: "accounts",
+        identities: sharedIdentities,
+        harnesses: sharedHarnesses,
+      }),
+      { kind: "workbench", harnessId: "codex-cli", subTab: "accounts" },
+    );
+    // Normal derived identity navigation (non-accounts tab) still opens the derived identity
+    assert.deepEqual(
+      resolveIdentityFocusTarget({
+        targetId: "codex-cli",
+        tab: "basic",
+        identities: sharedIdentities,
+        harnesses: sharedHarnesses,
+      }),
+      { kind: "derived", identityId: "codex-cli", subTab: "basic" },
+    );
+    // action="login" on a derived identity continues to route to that derived identity's owning harness accounts sub-tab
+    assert.deepEqual(
+      resolveIdentityFocusTarget({
+        targetId: "writer",
+        action: "login",
+        identities: sharedIdentities,
+        harnesses: sharedHarnesses,
+      }),
+      { kind: "workbench", harnessId: "codex-cli", subTab: "accounts" },
+    );
+    // Missing target returns null so IdentityApp proceeds to harnessAccounts.list fallback
+    assert.equal(
+      resolveIdentityFocusTarget({
+        targetId: uuid,
+        tab: "accounts",
+        identities: sharedIdentities,
+        harnesses: sharedHarnesses,
+      }),
+      null,
+    );
   });
 });

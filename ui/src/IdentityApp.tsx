@@ -39,6 +39,7 @@ import {
   normalizeBaseSubTab,
   normalizeDerivedSubTab,
   resolveHarnessIdFromManagedAccount,
+  resolveIdentityFocusTarget,
 } from "../../src/focus-routing.js";
 import { buildIdentityMoreActions } from "../../src/identity-actions.js";
 import { refKey } from "./identity-model.js";
@@ -275,20 +276,20 @@ function IdentityAppInner() {
       const baseSubTab = normalizeBaseSubTab(focus.tab) ?? (focus.action === "login" ? "accounts" : undefined);
       const derivedSubTab = normalizeDerivedSubTab(focus.tab);
       const resolveAndApplyTarget = (source: IdentityCatalogResponse): boolean => {
-        const derivedItem = source.identities.find((item) => !item.default && item.ref.identity === targetId);
-        if (derivedItem) {
-          if (focus.action === "login" && derivedItem.harnessId && !derivedItem.gateway) {
-            focusWorkbench({ harness: derivedItem.harnessId }, "accounts");
-            return true;
-          }
-          openLocalIdentity(targetId, derivedSubTab);
+        const resolvedTarget = resolveIdentityFocusTarget({
+          targetId,
+          tab: focus.tab,
+          action: focus.action,
+          identities: source.identities,
+          harnesses: source.harnesses ?? [],
+        });
+        if (!resolvedTarget) return false;
+        if (resolvedTarget.kind === "workbench") {
+          focusWorkbench({ harness: resolvedTarget.harnessId }, resolvedTarget.subTab);
           return true;
         }
-        if ((source.harnesses ?? []).some((h) => h.id === targetId)) {
-          focusWorkbench({ harness: targetId }, baseSubTab);
-          return true;
-        }
-        return false;
+        openLocalIdentity(resolvedTarget.identityId, resolvedTarget.subTab);
+        return true;
       };
       if (resolveAndApplyTarget(catalogRef.current)) return;
       // Target not yet in parent catalog (cold start or newly downloaded identity):
