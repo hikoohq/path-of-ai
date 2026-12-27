@@ -7,6 +7,7 @@ import type { HarnessAccountSummary } from "@hikoo-core/ai-law-contracts";
 import {
   resolveHarnessProbeStatus,
   resolveRequestedDerivedSubTab,
+  runIdentityNavigationGuard,
 } from "@hikoo-core/ai-weaver-ui/react";
 import {
   normalizeBaseSubTab,
@@ -193,5 +194,20 @@ describe("path-of-ai quota display and identity navigation", () => {
       }),
       null,
     );
+  });
+
+  it("M-11: guards guide-to-market navigation when identity edits are unsaved and allows direct entry when clean", () => {
+    let opened = 0;
+    let pending: (() => void) | null = null;
+    assert.equal(runIdentityNavigationGuard(true, () => { opened += 1; }, (fn) => { pending = fn; }), false);
+    assert.equal(opened, 0);
+    assert.equal(typeof pending, "function");
+
+    assert.equal(runIdentityNavigationGuard(false, () => { opened += 1; }, () => { throw new Error("unexpected"); }), true);
+    assert.equal(opened, 1);
+
+    const src = readFileSync(resolve(REPO_ROOT, "ui/src/IdentityApp.tsx"), "utf8");
+    assert.match(src.slice(src.indexOf('id: "market"'), src.indexOf('id: "market"') + 320), /onAction:\s*requestIdentityMarketFromGuide/);
+    assert.match(src, /openMarket:\s*true/);
   });
 });
