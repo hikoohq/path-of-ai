@@ -36,6 +36,7 @@ import {
 import { CliWorkbench, type CliLoginRedirectTarget } from "@hikoo-core/ai-weaver-ui/terminal";
 import { pt } from "./i18n.js";
 import {
+  consumeFocusRequest,
   normalizeBaseSubTab,
   normalizeDerivedSubTab,
   resolveHarnessIdFromManagedAccount,
@@ -520,6 +521,7 @@ function IdentityAppInner() {
               surface={surface}
               active={workbenchActive}
               focusRequest={workbenchFocus}
+              onConsumeFocusRequest={(seq) => setWorkbenchFocus((prev) => consumeFocusRequest(prev, seq))}
               refreshKey={workbenchRefreshKey}
               loadCatalog={loadCatalogShared}
               onOpenMarket={handleOpenIdentityMarket}
