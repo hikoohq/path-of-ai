@@ -203,16 +203,10 @@ describe("path-of-ai quota display and identity navigation", () => {
     runIdentityNavigationGuard(true, () => { opened += 1; }, (fn) => { pending = fn; });
     assert.equal(opened, 0);
     assert.equal(typeof pending, "function");
-
-    // Cancelling leaves edits intact without opening; clean navigation opens directly.
     pending = null;
     runIdentityNavigationGuard(false, () => { opened += 1; }, () => { throw new Error("unexpected"); });
     assert.equal(opened, 1);
-
-    // One-shot market focus request clears upon consumption (so remount on Back does not re-open Market),
-    // while a newer request seq is not cleared by an earlier seq.
-    const req1 = { seq: 1, openMarket: true };
-    assert.equal(consumeFocusRequest(req1, 1), null);
+    assert.equal(consumeFocusRequest({ seq: 1, openMarket: true }, 1), null);
     const req2 = { seq: 2, openMarket: true };
     assert.equal(consumeFocusRequest(req2, 1), req2);
   });
