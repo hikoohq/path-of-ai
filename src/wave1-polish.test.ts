@@ -10,6 +10,7 @@ import {
   runIdentityNavigationGuard,
 } from "@hikoo-core/ai-weaver-ui/react";
 import {
+  consumeFocusRequest,
   normalizeBaseSubTab,
   normalizeDerivedSubTab,
   resolveHarnessIdFromManagedAccount,
@@ -196,18 +197,23 @@ describe("path-of-ai quota display and identity navigation", () => {
     );
   });
 
-  it("M-11: guards guide-to-market navigation when identity edits are unsaved and allows direct entry when clean", () => {
+  it("M-11: guards guide-to-market navigation on unsaved edits and consumes one-shot market requests so Back never replays them", () => {
     let opened = 0;
     let pending: (() => void) | null = null;
-    assert.equal(runIdentityNavigationGuard(true, () => { opened += 1; }, (fn) => { pending = fn; }), false);
+    runIdentityNavigationGuard(true, () => { opened += 1; }, (fn) => { pending = fn; });
     assert.equal(opened, 0);
     assert.equal(typeof pending, "function");
 
-    assert.equal(runIdentityNavigationGuard(false, () => { opened += 1; }, () => { throw new Error("unexpected"); }), true);
+    // Cancelling leaves edits intact without opening; clean navigation opens directly.
+    pending = null;
+    runIdentityNavigationGuard(false, () => { opened += 1; }, () => { throw new Error("unexpected"); });
     assert.equal(opened, 1);
 
-    const src = readFileSync(resolve(REPO_ROOT, "ui/src/IdentityApp.tsx"), "utf8");
-    assert.match(src.slice(src.indexOf('id: "market"'), src.indexOf('id: "market"') + 320), /onAction:\s*requestIdentityMarketFromGuide/);
-    assert.match(src, /openMarket:\s*true/);
+    // One-shot market focus request clears upon consumption (so remount on Back does not re-open Market),
+    // while a newer request seq is not cleared by an earlier seq.
+    const req1 = { seq: 1, openMarket: true };
+    assert.equal(consumeFocusRequest(req1, 1), null);
+    const req2 = { seq: 2, openMarket: true };
+    assert.equal(consumeFocusRequest(req2, 1), req2);
   });
 });

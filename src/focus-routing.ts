@@ -79,3 +79,11 @@ export function resolveIdentityFocusTarget({
   }
   return null;
 }
+
+/** Clears a one-shot workbench focus request once consumed so returning from a subpage never replays it (M-11). */
+export function consumeFocusRequest<T extends { seq: number }>(
+  current: T | null,
+  consumedSeq: number,
+): T | null {
+  return current && current.seq === consumedSeq ? null : current;
+}
