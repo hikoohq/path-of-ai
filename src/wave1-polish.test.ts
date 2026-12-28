@@ -7,8 +7,10 @@ import type { HarnessAccountSummary } from "@hikoo-core/ai-law-contracts";
 import {
   resolveHarnessProbeStatus,
   resolveRequestedDerivedSubTab,
+  runIdentityNavigationGuard,
 } from "@hikoo-core/ai-weaver-ui/react";
 import {
+  consumeFocusRequest,
   normalizeBaseSubTab,
   normalizeDerivedSubTab,
   resolveHarnessIdFromManagedAccount,
@@ -193,5 +195,19 @@ describe("path-of-ai quota display and identity navigation", () => {
       }),
       null,
     );
+  });
+
+  it("M-11: guards guide-to-market navigation on unsaved edits and consumes one-shot market requests so Back never replays them", () => {
+    let opened = 0;
+    let pending: (() => void) | null = null;
+    runIdentityNavigationGuard(true, () => { opened += 1; }, (fn) => { pending = fn; });
+    assert.equal(opened, 0);
+    assert.equal(typeof pending, "function");
+    pending = null;
+    runIdentityNavigationGuard(false, () => { opened += 1; }, () => { throw new Error("unexpected"); });
+    assert.equal(opened, 1);
+    assert.equal(consumeFocusRequest({ seq: 1, openMarket: true }, 1), null);
+    const req2 = { seq: 2, openMarket: true };
+    assert.equal(consumeFocusRequest(req2, 1), req2);
   });
 });

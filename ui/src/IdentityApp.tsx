@@ -36,6 +36,7 @@ import {
 import { CliWorkbench, type CliLoginRedirectTarget } from "@hikoo-core/ai-weaver-ui/terminal";
 import { pt } from "./i18n.js";
 import {
+  consumeFocusRequest,
   normalizeBaseSubTab,
   normalizeDerivedSubTab,
   resolveHarnessIdFromManagedAccount,
@@ -227,6 +228,21 @@ function IdentityAppInner() {
       seq: ++focusSeqRef.current,
       scan: true,
       ...(returnPageId ? { returnPageId } : {}),
+    });
+  }, [setMarketOpen, setTab]);
+
+  const handleOpenIdentityMarket = useCallback(() => {
+    setTab("identities");
+    setMarketOpen("identities");
+  }, [setMarketOpen, setTab]);
+
+  const requestIdentityMarketFromGuide = useCallback(() => {
+    pendingFocusRef.current = null;
+    setMarketOpen("none");
+    setTab("identities");
+    setWorkbenchFocus({
+      seq: ++focusSeqRef.current,
+      openMarket: true,
     });
   }, [setMarketOpen, setTab]);
 
@@ -505,12 +521,10 @@ function IdentityAppInner() {
               surface={surface}
               active={workbenchActive}
               focusRequest={workbenchFocus}
+              onConsumeFocusRequest={(seq) => setWorkbenchFocus((prev) => consumeFocusRequest(prev, seq))}
               refreshKey={workbenchRefreshKey}
               loadCatalog={loadCatalogShared}
-              onOpenMarket={() => {
-                setTab("identities");
-                setMarketOpen("identities");
-              }}
+              onOpenMarket={handleOpenIdentityMarket}
               onOpenPublish={surface === "embedded" ? handleOpenPublish : undefined}
               getIdentityMoreActions={(item) =>
                 buildIdentityMoreActions({
@@ -658,13 +672,10 @@ function IdentityAppInner() {
         detail: pt("path.guide.sMarketDetail"),
         status: hasMarketIdentity ? "ready" : "pending",
         actionLabel: pt("path.guide.sMarketAction"),
-        onAction: () => {
-          setTab("identities");
-          setMarketOpen("identities");
-        },
+        onAction: requestIdentityMarketFromGuide,
       },
     ];
-  }, [catalogHarnesses.length, counts.custom, firstHarness, focusWorkbenchScan, hasMarketIdentity, locale]);
+  }, [catalogHarnesses.length, counts.custom, firstHarness, focusWorkbenchScan, hasMarketIdentity, locale, requestIdentityMarketFromGuide]);
 
   const guideBand = guide.open ? (
     <ProgressiveGuidePanel
