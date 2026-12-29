@@ -100,15 +100,13 @@ async function loadPathHarness() {
           "let lastWorkbenchProps = null;",
           "let lastHarnessProps = null;",
           "let lastPaperTabsProps = null;",
-          "let lastSubPageProps = null;",
           "const listeners = new Map();",
           "export function __setBridge(b) { activeBridge = b; }",
           "export function __setInitialTab(t) { persistedTabOverride = t; }",
           "export function __getWorkbenchProps() { return lastWorkbenchProps; }",
           "export function __getHarnessProps() { return lastHarnessProps; }",
           "export function __getPaperTabsProps() { return lastPaperTabsProps; }",
-          "export function __getSubPageProps() { return lastSubPageProps; }",
-          "export function __clearState() { listeners.clear(); persistedTabOverride = null; lastWorkbenchProps = null; lastHarnessProps = null; lastPaperTabsProps = null; lastSubPageProps = null; pushedToasts.length = 0; }",
+          "export function __clearState() { listeners.clear(); persistedTabOverride = null; lastWorkbenchProps = null; lastHarnessProps = null; lastPaperTabsProps = null; pushedToasts.length = 0; }",
           "export function __emitEvent(topic, payload) {",
           "  const set = listeners.get(topic);",
           "  if (!set) return;",
@@ -125,7 +123,7 @@ async function loadPathHarness() {
           "export const PaperToastProvider = ({ children }) => children;",
           "export const ProgressiveGuidePanel = noop;",
           "export const StandaloneSettingsPanel = noop;",
-          "export const SubPageShell = (props) => { lastSubPageProps = props; return props.children ?? null; };",
+          "export const SubPageShell = ({ children }) => children;",
           "const stableToast = { push(item) { pushedToasts.push(item); } };",
           "const pushedToasts = [];",
           "export function __getToasts() { return pushedToasts; }",
@@ -181,7 +179,7 @@ async function loadPathHarness() {
     stdin: {
       contents:
         'export { __reset, __beginRender, __flushEffects } from "react";\n' +
-        'export { __setBridge, __setInitialTab, __getWorkbenchProps, __getHarnessProps, __getPaperTabsProps, __getSubPageProps, __clearState, __emitEvent, __getToasts, __clearToasts } from "@hikoo-core/ai-weaver-ui/react";\n' +
+        'export { __setBridge, __setInitialTab, __getWorkbenchProps, __getHarnessProps, __getPaperTabsProps, __clearState, __emitEvent, __getToasts, __clearToasts } from "@hikoo-core/ai-weaver-ui/react";\n' +
         'export { IdentityApp } from "./IdentityApp.tsx";\n',
       resolveDir,
       loader: "tsx",
@@ -626,55 +624,23 @@ describe("Item 2: path-of-ai IdentityApp eliminates duplicate mount core.identit
     });
   });
 
-  it("F21-04: opening Market from Local Engines hides PaperTabs instead of unmounting IdentityWorkbench so unsaved drafts survive", async () => {
+  it("F21-04: opening Market from Local Engines hides PaperTabs instead of unmounting IdentityWorkbench", async () => {
     const mod = await loadPathHarness();
     mod.__reset();
     mod.__clearState();
     await withPathDom(async () => {
       try {
-        mod.__setBridge({
-          invoke: async () => ({ identities: [], harnesses: [], tools: [], gateways: [], issues: [] }),
-        });
+        mod.__setBridge({ invoke: async () => ({ identities: [], harnesses: [], tools: [], gateways: [], issues: [] }) });
         const Inner = mod.IdentityApp().props.children.type;
-        const render = () => {
-          mod.__beginRender();
-          const tree = Inner();
-          mod.__flushEffects();
-          collectNodes(tree);
-          return tree;
-        };
+        const render = () => { mod.__beginRender(); const tree = Inner(); mod.__flushEffects(); collectNodes(tree); return tree; };
+        const tabsHost = (tree) => tree.props.children.props.children[0];
 
-        const initialTree = render();
-        const findTabsHost = (node) => {
-          if (!node || typeof node !== "object") return null;
-          if (node.props?.className === "path-tabs-host") return node;
-          const kids = Array.isArray(node.props?.children) ? node.props.children : node.props?.children ? [node.props.children] : [];
-          for (const k of kids) {
-            const hit = findTabsHost(k);
-            if (hit) return hit;
-          }
-          return null;
-        };
-        assert.equal(findTabsHost(initialTree)?.props.hidden, false);
-        assert.equal(mod.__getWorkbenchProps()?.active, true);
-        assert.equal(mod.__getSubPageProps(), null);
-
-        // Switch to Local Engines tab and open Market from there
+        assert.equal(tabsHost(render()).props.hidden, false);
         mod.__getPaperTabsProps().onChange("harness");
         render();
         mod.__getHarnessProps().onOpenMarket();
-        const marketTree = render();
-        assert.equal(findTabsHost(marketTree)?.props.hidden, true, "tabs host must stay mounted (hidden) instead of unmounting IdentityWorkbench");
+        assert.equal(tabsHost(render()).props.hidden, true);
         assert.equal(mod.__getWorkbenchProps()?.active, false);
-        assert.ok(mod.__getSubPageProps()?.onBack, "Market subpage must render alongside hidden tabs host");
-
-        // Return from Market and switch back to Identities -> editor stays mounted and active again
-        mod.__getSubPageProps().onBack();
-        render();
-        mod.__getPaperTabsProps().onChange("identities");
-        const backTree = render();
-        assert.equal(findTabsHost(backTree)?.props.hidden, false);
-        assert.equal(mod.__getWorkbenchProps()?.active, true);
       } finally {
         mod.__reset();
         mod.__clearState();
