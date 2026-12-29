@@ -1,3 +1,4 @@
+import { withFakeDom } from "@hikoo-core/ai-weaver-ui/testing/dom";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -213,30 +214,24 @@ function collectNodes(node) {
   }
 }
 
+function withPathDom(fn) {
+  return withFakeDom(async ({ window, document }) => {
+    window.location = { hash: "", pathname: "/", search: "" };
+    window.history = { replaceState() {} };
+    document.hidden = false;
+    document.documentElement.lang = "zh-CN";
+    return fn();
+  });
+}
+
 describe("Item 2: path-of-ai IdentityApp eliminates duplicate mount core.identities.catalog", () => {
   it("opens default identities tab with exactly 1 core.identities.catalog call (2 -> 1), coalesces concurrent callers, and avoids duplicate fetch on tab switch back", async () => {
     const mod = await loadPathHarness();
     mod.__reset();
     mod.__clearState();
 
-    const prevWindow = globalThis.window;
-    const prevDocument = globalThis.document;
-    globalThis.window = {
-      location: { hash: "", pathname: "/", search: "" },
-      history: { replaceState() {} },
-      addEventListener() {},
-      removeEventListener() {},
-      setTimeout,
-      clearTimeout,
-    };
-    globalThis.document = {
-      hidden: false,
-      documentElement: { lang: "zh-CN", dataset: {} },
-      addEventListener() {},
-      removeEventListener() {},
-    };
-
-    try {
+    await withPathDom(async () => {
+      try {
       const catalogDeferred = createDeferred();
       const calls = [];
       mod.__setBridge({
@@ -313,9 +308,8 @@ describe("Item 2: path-of-ai IdentityApp eliminates duplicate mount core.identit
     } finally {
       mod.__reset();
       mod.__clearState();
-      globalThis.window = prevWindow;
-      globalThis.document = prevDocument;
     }
+    });
   });
 
   it("BULL/B-05 & BEAR/B-3: forceFresh invalidates an in-flight stale catalog read and prevents late stale resolution from overwriting fresh state", async () => {
@@ -323,24 +317,8 @@ describe("Item 2: path-of-ai IdentityApp eliminates duplicate mount core.identit
     mod.__reset();
     mod.__clearState();
 
-    const prevWindow = globalThis.window;
-    const prevDocument = globalThis.document;
-    globalThis.window = {
-      location: { hash: "", pathname: "/", search: "" },
-      history: { replaceState() {} },
-      addEventListener() {},
-      removeEventListener() {},
-      setTimeout,
-      clearTimeout,
-    };
-    globalThis.document = {
-      hidden: false,
-      documentElement: { lang: "zh-CN", dataset: {} },
-      addEventListener() {},
-      removeEventListener() {},
-    };
-
-    try {
+    await withPathDom(async () => {
+      try {
       const staleDef = createDeferred();
       const freshDef = createDeferred();
       let catalogCallCount = 0;
@@ -410,9 +388,8 @@ describe("Item 2: path-of-ai IdentityApp eliminates duplicate mount core.identit
     } finally {
       mod.__reset();
       mod.__clearState();
-      globalThis.window = prevWindow;
-      globalThis.document = prevDocument;
     }
+    });
   });
 
   it("fetches summary catalog on demand when opening directly on a non-identities tab (e.g. harness)", async () => {
@@ -421,24 +398,8 @@ describe("Item 2: path-of-ai IdentityApp eliminates duplicate mount core.identit
     mod.__clearState();
     mod.__setInitialTab("harness");
 
-    const prevWindow = globalThis.window;
-    const prevDocument = globalThis.document;
-    globalThis.window = {
-      location: { hash: "", pathname: "/", search: "" },
-      history: { replaceState() {} },
-      addEventListener() {},
-      removeEventListener() {},
-      setTimeout,
-      clearTimeout,
-    };
-    globalThis.document = {
-      hidden: false,
-      documentElement: { lang: "zh-CN", dataset: {} },
-      addEventListener() {},
-      removeEventListener() {},
-    };
-
-    try {
+    await withPathDom(async () => {
+      try {
       const calls = [];
       mod.__setBridge({
         invoke: async (method) => {
@@ -461,9 +422,8 @@ describe("Item 2: path-of-ai IdentityApp eliminates duplicate mount core.identit
     } finally {
       mod.__reset();
       mod.__clearState();
-      globalThis.window = prevWindow;
-      globalThis.document = prevDocument;
     }
+    });
   });
 
   it("#174 cold-start login deep-link follows newer catalog instead of reporting notFound from a superseded stale catalog read", async () => {
@@ -471,24 +431,8 @@ describe("Item 2: path-of-ai IdentityApp eliminates duplicate mount core.identit
     mod.__reset();
     mod.__clearState();
 
-    const prevWindow = globalThis.window;
-    const prevDocument = globalThis.document;
-    globalThis.window = {
-      location: { hash: "", pathname: "/", search: "" },
-      history: { replaceState() {} },
-      addEventListener() {},
-      removeEventListener() {},
-      setTimeout,
-      clearTimeout,
-    };
-    globalThis.document = {
-      hidden: false,
-      documentElement: { lang: "zh-CN", dataset: {} },
-      addEventListener() {},
-      removeEventListener() {},
-    };
-
-    try {
+    await withPathDom(async () => {
+      try {
       const staleDef = createDeferred();
       const freshDef = createDeferred();
       let catalogCalls = 0;
@@ -602,29 +546,13 @@ describe("Item 2: path-of-ai IdentityApp eliminates duplicate mount core.identit
     } finally {
       mod.__reset();
       mod.__clearState();
-      globalThis.window = prevWindow;
-      globalThis.document = prevDocument;
     }
+    });
   });
 
   it("B12 (#174): cold-start latest catalog failure does not falsely report identity notFound or return fake empty catalog to superseded caller", async () => {
     const mod = await loadPathHarness();
-    const prevWindow = globalThis.window;
-    const prevDocument = globalThis.document;
-    globalThis.window = {
-      location: { hash: "", pathname: "/", search: "" },
-      history: { replaceState() {} },
-      addEventListener() {},
-      removeEventListener() {},
-      setTimeout,
-      clearTimeout,
-    };
-    globalThis.document = {
-      hidden: false,
-      documentElement: { lang: "zh-CN", dataset: {} },
-      addEventListener() {},
-      removeEventListener() {},
-    };
+    await withPathDom(async () => {
 
     const runFailureOrder = async (failV2First) => {
       mod.__reset();
@@ -690,8 +618,7 @@ describe("Item 2: path-of-ai IdentityApp eliminates duplicate mount core.identit
     } finally {
       mod.__reset();
       mod.__clearState();
-      globalThis.window = prevWindow;
-      globalThis.document = prevDocument;
     }
+    });
   });
 });
