@@ -594,7 +594,7 @@ function IdentityAppInner() {
       icon: <svg className="icon" aria-hidden="true"><use href="#i-activity" /></svg>,
       content: (
         <PathUsageTab
-          active={tab === "usage"}
+          active={tab === "usage" && marketOpen === "none"}
           harnesses={catalog.harnesses ?? []}
           adapterCapabilities={catalog.adapterCapabilities}
           refreshSeq={usageRefreshSeq}
@@ -613,7 +613,7 @@ function IdentityAppInner() {
         <div className="path-panel-body path-panel-body--cli">
           <CliWorkbench
             surface="standalone"
-            active={tab === "cli-workbench"}
+            active={tab === "cli-workbench" && marketOpen === "none"}
             focusTerminalId={cliFocusTerminalId}
             onRunningCountChange={setCliRunningCount}
             onOpenIdentities={() => {
@@ -704,6 +704,16 @@ function IdentityAppInner() {
   return (
     <>
       <main className="path-root" id="path-page" data-dialog-inert-root="">
+        <div className="path-tabs-host" hidden={marketOpen !== "none"}>
+          <PaperTabs
+            className="path-tabgroup"
+            ariaLabel={pt("path.app.nav")}
+            tabs={tabsWithGuide}
+            activeId={tab}
+            onChange={handleTabChange}
+            trailing={<GuideTriggerButton open={guide.open} onToggle={guide.toggle} attention={pathEmpty} />}
+          />
+        </div>
         {marketOpen === "identities" ? (
           <SubPageShell
             className="path-market-subpage"
@@ -819,16 +829,7 @@ function IdentityAppInner() {
               }
             />
           </SubPageShell>
-        ) : (
-          <PaperTabs
-            className="path-tabgroup"
-            ariaLabel={pt("path.app.nav")}
-            tabs={tabsWithGuide}
-            activeId={tab}
-            onChange={handleTabChange}
-            trailing={<GuideTriggerButton open={guide.open} onToggle={guide.toggle} attention={pathEmpty} />}
-          />
-        )}
+        ) : null}
       </main>
     </>
   );

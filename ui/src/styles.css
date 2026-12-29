@@ -68,6 +68,13 @@ body {
   padding: clamp(0.75rem, 1.8vw, 1.25rem) clamp(0.9rem, 2.4vw, 1.8rem) 0;
 }
 
+.path-tabs-host:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .path-tabgroup {
   display: flex;
   flex-direction: column;
