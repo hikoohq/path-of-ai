@@ -232,18 +232,9 @@ function IdentityAppInner() {
   }, [setMarketOpen, setTab]);
 
   const handleOpenIdentityMarket = useCallback(() => {
+    pendingFocusRef.current = null;
     setTab("identities");
     setMarketOpen("identities");
-  }, [setMarketOpen, setTab]);
-
-  const requestIdentityMarketFromGuide = useCallback(() => {
-    pendingFocusRef.current = null;
-    setMarketOpen("none");
-    setTab("identities");
-    setWorkbenchFocus({
-      seq: ++focusSeqRef.current,
-      openMarket: true,
-    });
   }, [setMarketOpen, setTab]);
 
   useUiEvent<ShellFocusPayload>("shell.focus", (focus) => {
@@ -672,10 +663,10 @@ function IdentityAppInner() {
         detail: pt("path.guide.sMarketDetail"),
         status: hasMarketIdentity ? "ready" : "pending",
         actionLabel: pt("path.guide.sMarketAction"),
-        onAction: requestIdentityMarketFromGuide,
+        onAction: handleOpenIdentityMarket,
       },
     ];
-  }, [catalogHarnesses.length, counts.custom, firstHarness, focusWorkbenchScan, hasMarketIdentity, locale, requestIdentityMarketFromGuide]);
+  }, [catalogHarnesses.length, counts.custom, firstHarness, focusWorkbenchScan, handleOpenIdentityMarket, hasMarketIdentity, locale]);
 
   const guideBand = guide.open ? (
     <ProgressiveGuidePanel

@@ -636,6 +636,13 @@ describe("Item 2: path-of-ai IdentityApp eliminates duplicate mount core.identit
         const tabsHost = (tree) => tree.props.children.props.children[0];
 
         assert.equal(tabsHost(render()).props.hidden, false);
+        mod.__getWorkbenchProps().onOpenMarket();
+        const marketTree = render();
+        assert.equal(tabsHost(marketTree).props.hidden, true);
+        assert.equal(mod.__getWorkbenchProps()?.active, false);
+        marketTree.props.children.props.children[1].props.onBack();
+        assert.equal(tabsHost(render()).props.hidden, false);
+        assert.equal(mod.__getWorkbenchProps()?.active, true);
         mod.__getPaperTabsProps().onChange("harness");
         render();
         mod.__getHarnessProps().onOpenMarket();
