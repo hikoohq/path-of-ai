@@ -66,9 +66,9 @@ test('Path relays identity changes and validates locally selected Market account
     'identities.get': p => {
       const document = saved.get(String(p.identity));
       if (!document) throw notFound('Identity not found.');
-      const { marketRecommendations, permissionMode } = parseJson('identity', String(p.identity), document) as Identity;
+      const { marketRecommendations, permissionMode, supply } = parseJson('identity', String(p.identity), document) as Identity;
       return { ref: { identity: p.identity }, document, ...(document.accountPool === true && { accountPool: true }),
-        ...(marketRecommendations && { marketRecommendations }), ...(permissionMode && { permissionMode }) };
+        ...(marketRecommendations && { marketRecommendations }), ...(permissionMode && { permissionMode }), ...(supply && { supply }) };
     },
     'identities.save': p => {
       saved.set(String(p.id), p.document as Document);
@@ -107,6 +107,8 @@ test('Path relays identity changes and validates locally selected Market account
   await call('market.identities.apply', { id: 'direct', document: direct.document, expectedRevision: created.revision }, market);
   assert.deepEqual((await call<{ document: Document }>('market.identities.export', { id: 'direct' }, market)).document.supply, undefined);
   assert.deepEqual(saved.get('direct')?.supply, locked.supply);
+  const local = await call<{ localBindings: Document }>('market.identities.export', { id: 'direct' }, market);
+  assert.deepEqual(local.localBindings.supply, locked.supply);
   const apply = (accountId: string) => call('market.identities.apply', {
     id: 'adopted', expectedRevision: null, document: { ...doc, accountId: 'foreign' }, initialBindings: { harness: 'local', accountId },
   }, market);

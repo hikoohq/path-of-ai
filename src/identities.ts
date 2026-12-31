@@ -114,9 +114,9 @@ export class Identities {
   async marketExport(id: string) {
     const item = await this.marketItem(id);
     if (!item) return { exists: false, revision: null, document: null, excludedFields };
-    const { harnessId: harness, targetId, gateway, accountId, accountPool } = item;
+    const { harnessId: harness, targetId, gateway, accountId, accountPool, supply } = item;
     return { exists: true, revision: configDigest(item.document), document: marketDocument(item.document), excludedFields,
-      localBindings: { harness, targetId, gateway, accountId, ...(accountPool && { accountPool }) } };
+      localBindings: { harness, targetId, gateway, accountId, ...(accountPool && { accountPool }), ...(supply && { supply }) } };
   }
 
   async marketExists(ids: readonly string[]) {
