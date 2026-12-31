@@ -14,7 +14,7 @@ const marketApply = marketId.extend({
   expectedRevision: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
   initialBindings: z.strictObject({
     harness: hikooIdSchema, gateway: hikooIdSchema.optional(), accountId: hikooIdSchema.optional(),
-    accountPool: z.boolean().optional(),
+    accountPool: z.boolean().optional(), native: z.literal(true).optional(),
     permissionMode: z.unknown().optional(),
   }).transform(({ permissionMode: _legacyPermission, ...bindings }) => bindings).optional(),
   marketRecommendations: z.strictObject({

@@ -100,6 +100,13 @@ test('Path relays identity changes and validates locally selected Market account
   await assert.rejects(call('identities.get', { identity: 'eng', harness: 'local' }), { code: 'INVALID_ARGUMENT' });
 
   const market = { callerKind: 'plugin', callerId: 'hikoo.market', callerPrivileges: ['market'] } as const;
+  const direct = { id: 'direct', document: { ...doc, model: 'chosen' }, initialBindings: { harness: 'local', native: true } };
+  const created = await call<{ revision: string }>('market.identities.apply', { ...direct, expectedRevision: null }, market);
+  const locked = { ...direct.document, supply: { mode: 'locked-whitelist', whitelist: ['acct:native-engine'] } };
+  assert.deepEqual(saved.get('direct'), locked);
+  await call('market.identities.apply', { id: 'direct', document: direct.document, expectedRevision: created.revision }, market);
+  assert.deepEqual((await call<{ document: Document }>('market.identities.export', { id: 'direct' }, market)).document.supply, undefined);
+  assert.deepEqual(saved.get('direct')?.supply, locked.supply);
   const apply = (accountId: string) => call('market.identities.apply', {
     id: 'adopted', expectedRevision: null, document: { ...doc, accountId: 'foreign' }, initialBindings: { harness: 'local', accountId },
   }, market);

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import {
-  conflict, failedPrecondition, invalidArgument, isVortexError, MARKET_MARKER, notFound, DETAIL_CODES,
+  conflict, failedPrecondition, invalidArgument, isVortexError, MARKET_MARKER, nativeHarnessAccountId, notFound, DETAIL_CODES,
   type AdapterCapabilitySummary, type CoreIdentityDocumentItem, type HarnessAccountsListResult,
   type HarnessAdapterInfo, type IdentityMarketRecommendations, type IdentityUserTagsResult,
 } from '@hikoo-core/ai-law-contracts';
@@ -13,10 +13,10 @@ export type IdentityItem = CoreIdentityDocumentItem;
 type PathIdentityItem = IdentityItem & { adapterCapabilities: Record<string, AdapterCapabilitySummary> };
 type IdentityCoreCall = <T = unknown>(method: string, params: Document) => Promise<T>;
 type InitialBindings = {
-  harness: string; gateway?: string; accountId?: string; accountPool?: boolean;
+  harness: string; gateway?: string; accountId?: string; accountPool?: boolean; native?: true;
 };
 
-const bindingFields = ['harness', 'gateway', 'accountId', 'accountPool', 'login'] as const;
+const bindingFields = ['harness', 'gateway', 'accountId', 'accountPool', 'login', 'supply'] as const;
 const excludedFields = [...bindingFields, 'permissionMode', 'marketRecommendations'] as const;
 
 function marketDocument(document: Document) {
@@ -131,7 +131,9 @@ export class Identities {
     }))) };
   }
 
-  private async validateInitialBindings({ harness: id, gateway, accountId, accountPool }: InitialBindings) {
+  private async validateInitialBindings(bindings: InitialBindings) {
+    const { harness: id, gateway, accountId, accountPool, native } = bindings;
+    if (native && (gateway || accountId || accountPool)) throw invalidArgument('Native supply cannot be combined with another route.');
     if (gateway && accountId) throw invalidArgument('An identity cannot use both a Harness account and a gateway.');
     if (accountPool !== undefined && typeof accountPool !== 'boolean') throw invalidArgument('accountPool must be a boolean.');
     if (accountPool && (gateway?.trim() || accountId))
@@ -141,10 +143,11 @@ export class Identities {
     }>('harnesses.list', {});
     const harness = harnesses.find(row => row.id === id);
     if (!harness) throw notFound('Harness not found.', { code: 'HARNESS_NOT_FOUND' });
+    if (native) return { harness: id, supply: { mode: 'locked-whitelist', whitelist: ['acct:' + nativeHarnessAccountId(harness.targetId)] } };
     const capabilities = adapters.find(adapter => adapter.targetId === harness.targetId)?.capabilities;
     if (accountPool && capabilities?.identityLogin !== true)
       throw failedPrecondition('Engine does not support managed accounts.', { code: DETAIL_CODES.IDENTITY_LOGIN_UNSUPPORTED });
-    if (!accountId) return;
+    if (!accountId) return bindings;
     const { accounts } = await this.core<HarnessAccountsListResult>('harnessAccounts.list', {});
     const account = accounts.find(row => row.id === accountId);
     if (!account) throw notFound('Account not found.', { code: DETAIL_CODES.ACCOUNT_NOT_FOUND, accountId });
@@ -154,6 +157,7 @@ export class Identities {
     if (account.targetId !== harness.targetId) {
       throw failedPrecondition('Account does not match the engine.', { code: DETAIL_CODES.ACCOUNT_TARGET_MISMATCH });
     }
+    return bindings;
   }
 
   async marketApply({ id, document, expectedRevision, initialBindings, marketRecommendations }: {
@@ -167,12 +171,11 @@ export class Identities {
     const recommendations = marketRecommendations ?? current?.marketRecommendations;
     const next = { ...marketDocument(document), specVersion: document.specVersion ?? '1',
       ...(recommendations !== undefined && { marketRecommendations: recommendations }) };
-    if (!current && initialBindings) await this.validateInitialBindings(initialBindings);
     const saved = await this.save(current ? {
       id, document: { ...next, ...Object.fromEntries(bindingFields.map(field => [field, current.document[field]])) },
       expectedDocument: current.document, replaceDocument: true, preservePublicLabels: true,
     } : {
-      id, document: { ...next, ...initialBindings },
+      id, document: { ...next, ...(initialBindings && await this.validateInitialBindings(initialBindings)) },
       create: true, preservePublicLabels: true,
     });
     return { revision: configDigest(saved.document) };
